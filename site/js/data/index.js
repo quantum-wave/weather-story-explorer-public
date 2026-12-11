@@ -18,6 +18,7 @@ let fetchImpl = (u) => fetch(u);
 let version = 0; // bumps whenever a chunk lands
 const frames = new Map(); // `${field}|${domain}` -> Int16Array[] indexed like the field's steps (undefined = not loaded)
 const pending = new Map(); // `${field}|${domain}|${chunk}` -> Promise
+const loud = new Set(); // keys of chunks some caller wants a failure announced for (every caller but a quiet one)
 const blended = new Map(); // `${field}|${domain}` -> {buf, t, ver}: the buffers behind storedFieldAt (the public raw frame)
 const inner = new Map(); // same key: patternField's private reads of z500 / z500a / z500em, so no caller's frame is ever overwritten
 const patterned = new Map(); // `${kind}|${domain}` -> {buf, t, ver}: patternField's own output buffers (what fieldAt returns)
@@ -29,14 +30,14 @@ const spreadCache = new Map(); // `${domain}|${stepIndex}` -> number
 export function _reset({ fetch: f } = {}) {
   manifest = null; base = 'data/'; version = 0;
   fetchImpl = f || ((u) => fetch(u));
-  frames.clear(); pending.clear(); blended.clear(); inner.clear(); patterned.clear(); deltas.clear(); announced.clear(); spreadCache.clear();
+  frames.clear(); pending.clear(); loud.clear(); blended.clear(); inner.clear(); patterned.clear(); deltas.clear(); announced.clear(); spreadCache.clear();
 }
 
 export async function loadManifest(url = 'data/manifest.json') {
   const res = await fetchImpl(url);
   if (!res.ok) throw new Error(`manifest ${res.status}`);
   const m = await res.json();
-  frames.clear(); pending.clear(); blended.clear(); inner.clear(); patterned.clear(); deltas.clear(); announced.clear(); spreadCache.clear();
+  frames.clear(); pending.clear(); loud.clear(); blended.clear(); inner.clear(); patterned.clear(); deltas.clear(); announced.clear(); spreadCache.clear();
   manifest = m;
   base = url.slice(0, url.lastIndexOf('/') + 1);
   store.set({ sample: !!m.sample });
@@ -78,11 +79,12 @@ function neighbours(steps, b) {
 const chunkOf = (meta, idx) => meta.chunks.find((c) => idx >= c.steps[0] && idx < c.steps[1]);
 
 /** A chunk that could not be had (missing file, bad status, corrupt bytes) is announced once per attempt, then rejects. */
-function loadChunk(fieldId, domain, chunk) {
+function loadChunk(fieldId, domain, chunk, quiet = false) {
   const key = `${fieldId}|${domain}|${chunk.id}`;
+  if (!quiet) loud.add(key);
   if (pending.has(key)) return pending.get(key);
   const meta = fieldMeta(fieldId), file = chunk.files?.[domain], dom = manifest.domains[domain];
-  const fail = (e) => bus.emit('data:error', { field: fieldId, domain, chunk: chunk.id, message: String(e?.message ?? e) });
+  const fail = (e) => loud.delete(key) && bus.emit('data:error', { field: fieldId, domain, chunk: chunk.id, message: String(e?.message ?? e) });
   if (!file) { // the field lists the domain but the manifest has no file for this chunk: say so once, then stay quiet
     fail(new Error(`${fieldId} ${domain} chunk ${chunk.id} is not in the manifest`));
     const p = Promise.resolve(); pending.set(key, p); return p;
@@ -112,7 +114,7 @@ function loadChunk(fieldId, domain, chunk) {
   return p;
 }
 
-async function ensureRaw(fieldId, domain, tHours) {
+async function ensureRaw(fieldId, domain, tHours, quiet) {
   const meta = fieldMeta(fieldId);
   if (!meta || !meta.domains.includes(domain)) return;
   const b = bracket(meta.steps, tHours);
@@ -120,7 +122,7 @@ async function ensureRaw(fieldId, domain, tHours) {
   const need = new Map(), nb = neighbours(meta.steps, b);
   for (const idx of [b.i0, b.i1, nb.im, nb.ip]) {
     if (idx < 0) continue; const c = chunkOf(meta, idx); if (c) need.set(c.id, c); }
-  await Promise.all([...need.values()].map((c) => loadChunk(fieldId, domain, c)));
+  await Promise.all([...need.values()].map((c) => loadChunk(fieldId, domain, c, quiet)));
 }
 
 async function ensureAllRaw(fieldId, domain) {
@@ -132,9 +134,10 @@ async function ensureAllRaw(fieldId, domain) {
 /**
  * Load the chunks that hold the two steps around t. Resolves quietly for unknown fields, domains or times.
  * For z500 and z500a it also loads what a blended frame at t needs (z500 and the ensemble mean) once t is past 168 h.
+ * `quiet` is for a decoration (the tab icon): a chunk that only quiet callers asked for fails without data:error.
  */
-export async function ensure(fieldId, domain, tHours) {
-  const jobs = [ensureRaw(fieldId, domain, tHours)];
+export async function ensure(fieldId, domain, tHours, { quiet = false } = {}) {
+  const jobs = [ensureRaw(fieldId, domain, tHours, quiet)];
   if (isPatternKind(fieldId) && tHours > BLEND_START_H) {
     const src = meanSource(domain);
     if (fieldId !== 'z500') jobs.push(ensureRaw('z500', domain, tHours));

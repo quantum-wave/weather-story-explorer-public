@@ -322,6 +322,9 @@ if (manifest) {
 }
 wse.storyReady = true;
 
+// The tab icon: today's weather colours on a small globe. Mounted after the cards, not awaited: its global chunk delays nothing.
+if (manifest) import('./ui/favicon.js').then((m) => m.mountFavicon(data)).catch((e) => console.warn('favicon: not mounted', e?.stack || e));
+
 // The Briefing (C1-04): one dynamic import, mounted last. A failure here is logged and the app carries on without the pill.
 if (manifest) {
   try { const { mountBriefing } = await import('./brief/index.js'); wse.ui.brief = await mountBriefing(app); } catch (e) { console.warn('briefing: not mounted', e?.stack || e); }

@@ -145,7 +145,7 @@ export function mountHome(app) {
         listed = ['z500a', 'tp6'].some((f) => (!own || own.has(f)) && data.fieldSteps(f).length > 0);
       } catch { listed = false; }
       st.status = have ? 'ready' : listed ? 'error' : 'none';
-      st.summary = have ? (place.kind === 'trip' && forecastCov ? story.tripLine(place.trip, days, forecastCov, { now: nowMs() }) : story.summarize(days, { sample: !isLive(mf()), placeName: place.label })) : '';
+      st.summary = have ? (place.kind === 'trip' && forecastCov ? story.tripLine(place.trip, days, tripToday(), { now: nowMs() }) : story.summarize(days, { sample: !isLive(mf()), placeName: place.label })) : '';
       st.confidence = have && place.kind !== 'trip' ? story.summaryConfidence(days, { sample: !isLive(mf()) }) : '';
     } catch (e) {
       st.status = 'error';
