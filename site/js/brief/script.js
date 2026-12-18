@@ -20,6 +20,10 @@ import { staleness, ageHours, isLive, sampleLabel, runLabel } from '../data/kind
 import { weekdayLong, localDate } from '../story/localday.js';
 import { sinceLines } from './memory.js';
 
+/** A briefing of one place is shorter than the full one: its beats play for these times (ms) instead of BEAT_MS (15 to 45 s in all). */
+const SOLO_MS = Object.freeze({ hold: 3000, rewind: 5000, forward: 5000, picture: 8000, near: 4000, later: 4000, trip: 6000, sure: 6000, sureHeld: 4000, end: 3000 });
+const dur = (R, k) => (R.solo ? SOLO_MS[k] ?? BEAT_MS[k] : BEAT_MS[k]);
+
 const finite = Number.isFinite;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
@@ -166,13 +170,20 @@ const patternLine = (c) => {
 };
 const withCoverage = (list, days) => Object.assign(list, { coverage: days?.coverage });
 
+/** What a briefing of one place calls it: a trip by its label, a person or a pinned place by name and city. */
+function soloLabel(p) {
+  const name = String(p?.name || '').trim(), city = String(p?.city || '').trim();
+  if (p?.kind === 'trip') return name || city || 'this trip';
+  return !name || name === city ? city || 'this place' : city ? `${name} · ${city}` : name;
+}
+
 function titleBeat(R) {
   const cov = R.homeDays?.coverage;
   const weekday = R.live && cov && finite(cov.viewerOffset) ? weekdayLong(localDate(R.input.nowMs, cov.viewerOffset)) : '';
   const stale = R.live && staleness(R.input.manifest, R.input.nowMs);
   const kicker = !R.live ? R.dataLabel : stale === 'stale' || stale === 'very-stale' ? P.EMPTY.stale(Math.round(ageHours(R.input.manifest, R.input.nowMs))) : R.dataLabel;
   return beat(R, {
-    id: 'title', chapter: 'title', kick: C.KICKER.title, kicker: kicker || C.KICKER.title, title: C.titleFor(R.main?.city || 'your place', weekday),
+    id: 'title', chapter: 'title', kick: C.KICKER.title, kicker: kicker || C.KICKER.title, title: C.titleFor(R.solo ? soloLabel(R.main) : R.main?.city || 'your place', weekday),
     t0: R.nowH, t1: R.nowH, ms: BEAT_MS.title,
   });
 }
@@ -219,7 +230,7 @@ function sinceBeat(R) {
 }
 
 function pictureBeats(R) {
-  const h = R.main, days = R.homeDays || [];
+  const h = R.main, days = R.noDetail ? [] : R.homeDays || []; // a trip wholly beyond day 7 has no day-level line anywhere
   const kick = C.KICKER.picture;
   const phrase = sentence(R, P.reasonPhrase(days));
   const extra = h ? phraseCover(days) : [];
@@ -235,29 +246,29 @@ function pictureBeats(R) {
   if (!held) {
     return [beat(R, {
       id: 'picture', chapter: 'picture', kick, title: C.TITLE.picture, lines: [C.teaching(h?.city), phrase], view: 'nh', lens: 'z',
-      t0: start, t1: R.end168, ms: BEAT_MS.picture, place: h, sure: sureOf(R, key, start, R.end168, extra),
+      t0: start, t1: R.end168, ms: dur(R, 'picture'), place: h, sure: sureOf(R, key, start, R.end168, extra),
     })];
   }
   return [
     beat(R, {
       id: 'picture-hold', chapter: 'picture', hook: 'hold', kick, title: C.TITLE.hold, lines: [phrase, sentence(R, patternLine(headline))],
-      lens: 'z', t0: held, t1: held, ms: BEAT_MS.hold, place: h, cam: true, sure: sureOf(R, key, held, held, extra),
+      lens: 'z', t0: held, t1: held, ms: dur(R, 'hold'), place: h, cam: true, sure: sureOf(R, key, held, held, extra),
     }),
     beat(R, {
       id: 'picture-rewind', chapter: 'picture', hook: 'rewind', kick, title: C.TITLE.rewind, lines: [R.live ? C.REWIND_LIVE : C.REWIND_FIXED],
-      view: 'nh', lens: 'z', t0: held, t1: start, ms: BEAT_MS.rewind, place: h, sure: sureOf(R, key, start, held),
+      view: 'nh', lens: 'z', t0: held, t1: start, ms: dur(R, 'rewind'), place: h, sure: sureOf(R, key, start, held),
     }),
     beat(R, {
       id: 'picture-forward', chapter: 'picture', hook: 'forward', kick, title: C.TITLE.forward, lines: [C.teaching(h.city)], view: 'nh', lens: 'z',
-      t0: start, t1: R.end168, ms: BEAT_MS.forward, place: h, sure: sureOf(R, key, start, R.end168),
+      t0: start, t1: R.end168, ms: dur(R, 'forward'), place: h, sure: sureOf(R, key, start, R.end168),
     }),
   ];
 }
 
 function homeBeats(R) {
   const h = R.main, days = R.homeDays || [];
-  if (!h) return [];
-  const kick = h.kind === 'shared' ? C.homeKicker(h.city) : C.KICKER.home;
+  if (!h || R.noDetail) return [];
+  const kick = h.kind === 'shared' || R.solo ? C.homeKicker(h.city) : C.KICKER.home;
   const out = [];
   const span = (list) => {
     const wins = list.map((c) => winOf(days, c));
@@ -271,7 +282,7 @@ function homeBeats(R) {
     if (!s) continue;
     out.push(beat(R, {
       id, chapter: 'home', kick, title, lines: [sentence(R, P.summary(withCoverage(list.slice(), days), { sample: !R.live }))],
-      t0: s[0], t1: s[1], ms: id === 'home-near' ? BEAT_MS.near : BEAT_MS.later, place: h, cam: true, strip: true, sure: sureOf(R, h.key, s[0], s[1]),
+      t0: s[0], t1: s[1], ms: id === 'home-near' ? dur(R, 'near') : dur(R, 'later'), place: h, cam: true, strip: true, sure: sureOf(R, h.key, s[0], s[1]),
     }));
   }
   // the first wet day with at least half a day left to play (a wet day that is nearly over is not worth a beat of its own)
@@ -279,7 +290,7 @@ function homeBeats(R) {
   const hoursOf = (c) => { const w = winOf(days, c); const t0 = Math.max(R.first, tp, R.nowH, w.startH), t1 = Math.min(R.end168, w.endH); return { t0, t1 }; };
   const wets = days.filter((c) => c.lead <= 7 && isWet(c));
   const wet = wets.find((c) => { const x = hoursOf(c); return x.t1 - x.t0 >= 12; }) || wets[0];
-  if (wet && R.input.lensOk?.('s')) {
+  if (wet && !R.solo && R.input.lensOk?.('s')) { // a place briefing keeps the home chapter's two beats
     const { t0, t1 } = hoursOf(wet);
     if (t1 > t0) {
       out.push(beat(R, {
@@ -291,11 +302,18 @@ function homeBeats(R) {
   return out;
 }
 
+/** A briefing of a trip that lies wholly beyond day 7 (the trip card's broad state): no day-level line plays anywhere in it. */
+function wholeTripBroad(R) {
+  const cov = R.homeDays?.coverage;
+  const t = R.main?.kind === 'trip' ? (R.input.trips || []).find((x) => x.key === R.main.key) : null;
+  return !!(t && cov && P.tripState(t, { ...cov, todayDate: cov.todayDate || cov.firstDate }, R.input.nowMs) === 'broad');
+}
+
 function tripBeat(R) {
   const homeCov = R.homeDays?.coverage;
   if (!homeCov) return null;
   const cov = { ...homeCov, todayDate: homeCov.todayDate || homeCov.firstDate };
-  const trips = (R.input.trips || []).slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : String(a.label) < String(b.label) ? -1 : 1));
+  const trips = (R.input.trips || []).filter((t) => !R.solo || t.key === R.main?.key).slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : String(a.label) < String(b.label) ? -1 : 1));
   for (const t of trips) {
     const state = P.tripState(t, cov, R.input.nowMs);
     if (state !== 'detail' && state !== 'broad') continue;
@@ -313,7 +331,7 @@ function tripBeat(R) {
     t0 = Math.min(t0, R.last); t1 = Math.max(t1, t0);
     const text = P.tripLine(t, withCoverage(mine.slice(), days), cov, { state, now: R.input.nowMs, sample: !R.live });
     return beat(R, {
-      id: 'trip', chapter: 'trip', kick: C.KICKER.trip, title: t.label, lines: [sentence(R, text)], lens: 'z', t0, t1, ms: BEAT_MS.trip, place, cam: true,
+      id: 'trip', chapter: 'trip', kick: R.solo ? C.KICKER.tripSolo : C.KICKER.trip, title: t.label, lines: [sentence(R, text)], lens: 'z', t0, t1, ms: dur(R, 'trip'), place, cam: true,
       sure: sureOf(R, t.key, t0, t1),
     });
   }
@@ -353,14 +371,14 @@ function sureBeat(R) {
   const spread = !!R.input.manifest?.fields?.z500sd;
   if (spread && R.input.lensOk?.('c')) {
     return beat(R, {
-      id: 'sure', chapter: 'sure', kick, title: C.TITLE.sure, lines: [C.SURE_LINE], view: 'nh', lens: 'c', t0: R.first, t1: R.last, ms: BEAT_MS.sure,
+      id: 'sure', chapter: 'sure', kick, title: C.TITLE.sure, lines: [C.SURE_LINE], view: 'nh', lens: 'c', t0: R.first, t1: R.last, ms: dur(R, 'sure'),
       place: h, sure: sureOf(R, h?.key, R.first, R.last),
       zoneCaptions: zones(R.last, { hasMean: R.hasMean }).map((z) => ({ from: z.from, caption: z.caption })),
     });
   }
   return beat(R, {
     id: 'sure', chapter: 'sure', kick, title: C.TITLE.sure, lines: [spread ? C.NO_MAP_LINE : C.NO_SPREAD_LINE], view: 'nh', lens: 'z',
-    t0: R.last, t1: R.last, ms: BEAT_MS.sureHeld, place: h, sure: sureOf(R, h?.key, R.last, R.last),
+    t0: R.last, t1: R.last, ms: dur(R, 'sureHeld'), place: h, sure: sureOf(R, h?.key, R.last, R.last),
   });
 }
 
@@ -379,8 +397,8 @@ function endBeat(R, hasTrip, hasPeople) {
   const lines = [];
   if (R.morePeople > 0) lines.push(C.moreInPeople(R.morePeople));
   if (R.live && staleness(R.input.manifest, R.input.nowMs) === 'fresh') { const t = nextUpdateTime(R); if (t) lines.push(C.nextUpdate(t)); }
-  if (!hasTrip && !hasPeople && !R.friend) lines.push(C.END_ADD);
-  return beat(R, { id: 'end', chapter: 'end', kick: C.KICKER.end, title: C.TITLE.end, lines, lens: 'z', t0: R.nowH, t1: R.nowH, ms: BEAT_MS.end });
+  if (!hasTrip && !hasPeople && !R.friend && !R.solo) lines.push(C.END_ADD);
+  return beat(R, { id: 'end', chapter: 'end', kick: C.KICKER.end, title: C.TITLE.end, lines, lens: 'z', t0: R.nowH, t1: R.nowH, ms: dur(R, 'end') });
 }
 
 /**
@@ -392,24 +410,27 @@ function endBeat(R, hasTrip, hasPeople) {
 export function buildScript(input, opts = {}) {
   const run = runOf(input);
   const friend = !!input.friendPlace;
-  const main = friend ? { ...input.friendPlace, kind: 'shared' } : input.home ? { ...input.home, kind: 'home' } : null;
+  const solo = !friend && !!input.only; // a briefing of one place other than home (a trip, a person, a place, a searched city)
+  const main = friend ? { ...input.friendPlace, kind: 'shared' } : solo ? { ...input.only } : input.home ? { ...input.home, kind: 'home' } : null;
   const R = {
-    input, ...run, live: !!input.live, dataLabel: input.dataLabel || '', hasMean: !!input.hasMean, friend, main, morePeople: 0,
+    input, ...run, live: !!input.live, dataLabel: input.dataLabel || '', hasMean: !!input.hasMean, friend, solo, noDetail: false, main, morePeople: 0,
     showSentences: opts.showSentences ?? C.SHOW_SENTENCES,
     nowH: clamp(finite(input.nowH) ? input.nowH : run.first, run.first, run.last),
     homeDays: main ? input.days?.[main.key] || [] : [],
   };
-  const since = sinceBeat(R);
+  R.noDetail = solo && wholeTripBroad(R);
+  const since = solo ? null : sinceBeat(R); // 'since your last briefing' belongs to the full briefing only
   const beats = [titleBeat(R), ...(since ? [since] : []), ...pictureBeats(R), ...homeBeats(R)];
   const trip = friend ? null : tripBeat(R);
   if (trip) beats.push(trip);
-  const people = friend ? [] : peopleBeats(R);
+  const people = friend || solo ? [] : peopleBeats(R);
   beats.push(...people);
   beats.push(sureBeat(R));
   beats.push(endBeat(R, !!trip, people.length > 0));
   return {
     run: input.manifest?.run || '', sample: !!input.manifest?.sample, dataLabel: R.dataLabel, beats,
     totalMs: beats.reduce((a, b) => a + b.ms, 0), morePeople: R.morePeople,
+    ...(solo ? { solo: true } : {}), // a briefing of one place: the player keeps no 'seen' record for it
   };
 }
 
@@ -419,10 +440,40 @@ const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new
 const startOfDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 
 /**
+ * The place the app is focused on when it is not home: a trip, a person, a pinned place or a searched city, as a BriefPlace (trips add
+ * {label, start, end}); null for no focus, home, or the home city. The focus carries only a city name and coordinates, so the pin or trip
+ * behind it is found by its city and kind. Used by the pill (its words) and by gatherInput (the place to brief).
+ */
+export function focusPlace(app) {
+  const f = app.store.get().focus;
+  if (!f || f.kind === 'home' || !finite(f.lat) || !finite(f.lon)) return null;
+  const same = (c) => !!c && Math.abs(c.lat - f.lat) < 1e-6 && Math.abs(c.lon - f.lon) < 1e-6;
+  const home = app.pins.home();
+  if (same(home)) return null;
+  const label = String(f.label || '').split(',')[0].trim();
+  // The home UI knows exactly which card was focused ('trip:<id>' or 'pin:<id>'); two people or two trips can share a city.
+  const fk = String(app.ui?.home?.focusKey?.() || '');
+  const exactTrip = fk.startsWith('trip:') ? app.pins.trips().find((x) => `trip:${x.id}` === fk && same(x.city)) : null;
+  const exactPin = fk.startsWith('pin:') ? app.pins.all().find((x) => `pin:${x.id}` === fk && x.kind === f.kind && same(x.city)) : null;
+  if (f.kind === 'trip') {
+    const t = app.pins.trips().filter((x) => same(x.city));
+    const today = new Date(app.now ? app.now() : Date.now()).toISOString().slice(0, 10);
+    const pick = exactTrip || t.find((x) => x.end >= today) || t[0]; // the soonest trip to this city that is not over
+    if (pick) return { key: `trip:${pick.id}`, kind: 'trip', name: pick.label, city: pick.city.name, lat: pick.city.lat, lon: pick.city.lon, label: pick.label, start: pick.start, end: pick.end };
+  } else if (f.kind === 'person' || f.kind === 'place') {
+    const p = exactPin || app.pins.all().find((x) => x.kind === f.kind && same(x.city));
+    if (p) return { key: `pin:${p.id}`, kind: p.kind === 'place' ? 'place' : 'person', name: p.name, city: p.city.name, lat: p.city.lat, lon: p.city.lon };
+  }
+  return { key: 'focus', kind: 'place', name: label, city: label, lat: f.lat, lon: f.lon };
+}
+
+/**
  * Reads everything a script needs from the running app: the only function here that touches the data facade. Awaits the
  * story's day classes for home (15 days), the next trip, and the most notable pins (7 days each), and samples the
  * pattern anomaly and the ensemble spread at each place. Returns the plain input buildScript takes:
- * {manifest, dataLabel, live, nowMs, nowH, hasMean, zone?, home, trips, pins, friendPlace, days, sample, notabilityOf, lensOk}.
+ * {manifest, dataLabel, live, nowMs, nowH, hasMean, zone?, home, trips, pins, friendPlace, only, days, sample, notabilityOf, lensOk}.
+ * With the app focused on a place other than home (focusPlace) and no friend link, `only` is that place: its 15 days and its sample are
+ * gathered, its trip when it is one, and no other pin.
  * Places are {key, kind, name, city, lat, lon}; trips add {label, start, end}; pins add {kind: 'person'|'place'}.
  */
 export async function gatherInput(app) {
@@ -443,7 +494,8 @@ export async function gatherInput(app) {
     const f = store.get().focus;
     if (f && f.kind !== 'home' && finite(f.lat) && finite(f.lon)) friendPlace = place('shared', 'shared', String(f.label || '').split(',')[0].trim(), { name: String(f.label || '').split(',')[0].trim(), lat: f.lat, lon: f.lon });
   }
-  const main = friendPlace || home;
+  const only = friendPlace ? null : focusPlace(app);
+  const main = friendPlace || only || home;
   const days = {}, sample = {}, scores = new Map();
   const dayOpts = (p) => ({ tz: 'viewer', anchor, now: nowMs, placeName: p.city });
   days[main.key] = await story.buildDays(main.lat, main.lon, anchor, anchor + 14 * DAY, dayOpts(main));
@@ -455,7 +507,8 @@ export async function gatherInput(app) {
   };
   sampleAt(main);
   const trips = [], pinList = [];
-  if (!friendPlace) {
+  if (only?.kind === 'trip') trips.push({ ...only });
+  if (!friendPlace && !only) {
     const cov = days[main.key].coverage;
     const tripToday = { ...cov, todayDate: cov?.todayDate || cov?.firstDate };
     const next = pins.trips().find((t) => story.tripState(t, tripToday, nowMs) !== 'over');
@@ -486,7 +539,7 @@ export async function gatherInput(app) {
   for (const code of ['z', 'j', 's', 'a', 'r', 'c']) { try { ok[code] = !!lens(code)?.available(manifest, caseId)?.ok; } catch { ok[code] = false; } }
   const hasMean = !!manifest?.fields?.z500em && (typeof data.hasMean === 'function' ? data.hasMean({ lat: main.lat, lon: main.lon }) : true);
   return {
-    manifest, dataLabel, live, nowMs, nowH, hasMean, home, trips, pins: pinList, friendPlace, days, sample,
+    manifest, dataLabel, live, nowMs, nowH, hasMean, home, trips, pins: pinList, friendPlace, only, days, sample,
     notabilityOf: (key) => scores.get(key) || { score: 0, reason: '' }, lensOk: (code) => !!ok[code],
   };
 }

@@ -3,13 +3,15 @@
 //   the player (player.js) to the card (card.js). While open the briefing owns the chart (rule H8): the map tools are hidden, the
 //   timeline is inert, a transparent tap layer takes the left and right thirds and blocks pan, pinch and wheel, and one capture-phase
 //   key handler on window takes Space, the arrows, Escape, F, 1-4, plus, minus and 0 so none of them reaches the app.
-//   Returns { open, close, isOpen, script, player, testRate, refresh }; main.js puts it at window.__wse.ui.brief.
+//   Returns { open, close, isOpen, script, player, testRate, refresh, startCard }; main.js puts it at window.__wse.ui.brief.
+//   A page opened by a link ending in 'brief' (C2-02) shows a start card centred on the chart; nothing plays until its Play is pressed.
 // Everything is relative and same-origin: the stylesheet is new URL('../../css/brief.css', import.meta.url), nothing is fetched here.
 import { BRIEF_KEY } from './contract.js';
 import { buildScript, gatherInput, digestOf } from './script.js';
 import { createMemory } from './memory.js';
 import { createPlayer } from './player.js';
-import { mountCard } from './card.js';
+import { mountCard, mountStartCard } from './card.js';
+import { copyLink, linkPlace, openedBrief } from '../links.js';
 import { mountPill } from './pill.js';
 
 const CSS_HREF = new URL('../../css/brief.css', import.meta.url).href;
@@ -48,13 +50,20 @@ function localDay(app, t) {
 /** The briefing's memory over the browser's storage; none when the storage is blocked (the feature is then off, without an error). */
 function memoryOf() { try { return createMemory(localStorage); } catch { return null; } }
 
+const focusKey = (f) => (f ? `${f.kind}|${f.lat}|${f.lon}|${f.label}` : '');
 function readBrief() { try { return JSON.parse(localStorage.getItem(BRIEF_KEY)); } catch { return null; } }
 
-/** The pill's words (the acceptance order: a friend's link, recorded data, a run not yet played, else the length). */
+/** The pill's words (the acceptance order: a friend's link, a focused place other than home, recorded data, a run not yet played, else the length). */
 function pillWords(app, input, script) {
   const m = input?.manifest || app.manifest || app.data.getManifest();
   const live = !!input?.live;
   if (input?.friendPlace) return { text: `Play the briefing for ${input.friendPlace.city || input.friendPlace.name || 'this place'}`, isNew: false };
+  if (input?.only) {
+    // a place other than home is focused: the briefing is of that place alone, and the pill says how long it is (to the nearest 5 s)
+    const label = String(app.store.get().focus?.label || input.only.city || input.only.name || 'this place').split(',')[0].trim();
+    const secs = Math.max(5, Math.round((script?.totalMs || 30000) / 5000) * 5);
+    return { text: `Play briefing for ${label} · about ${secs} s`, isNew: false };
+  }
   if (!live) return { text: 'Play briefing · recorded forecast', isNew: false };
   const seen = readBrief();
   if (!seen || seen.run !== m?.run) {
@@ -118,12 +127,16 @@ export function mountBriefing(app) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSoon) : null;
   for (const e of [stage, stage.querySelector('.mlg'), document.getElementById('home'), document.getElementById('timeline')]) if (e) ro?.observe(e);
   const unPlace = store.subscribe((_s, patch) => { if (patch && ('expanded' in patch || 'sheet' in patch || 'view' in patch || 'lens' in patch)) placeSoon(); });
+  // The briefing is of the focused place: a new focus (a card, a dot, a search, a trip) builds the script again for it, and none (or home) for home.
+  let focusSig = focusKey(store.get().focus);
+  const unFocus = store.subscribe((s2, patch) => { if (patch && 'focus' in patch) { const k = focusKey(s2.focus); if (k !== focusSig) { focusSig = k; rebuildSoon(); } } });
   addEventListener('resize', placeSoon);
   placeSoon();
   async function rebuild() {
     const mine = ++building;
     try {
-      const next = await gatherInput(app);
+      // the app object has no ui of its own; the home UI (which knows which card was focused) is on window.__wse.ui
+      const next = await gatherInput(app.ui ? app : { ...app, ui: window.__wse?.ui });
       if (mine !== building || destroyed) return false; // a newer build is on its way
       // the digest of an earlier run, when the browser holds one: live data only, never a friend's link
       next.previous = next.live && !next.friendPlace && next.manifest?.run ? memoryOf()?.previous(next.manifest.run) ?? null : null;
@@ -163,7 +176,10 @@ export function mountBriefing(app) {
     const sc = script, inp = input;
     const rate = Number(api.testRate) > 0 ? Number(api.testRate) : 1;
     const hash0 = location.hash;
-    const s = { sc, inp, hash0, player: null, card: null, taps: null, offs: [], zone: null, drawnDay: undefined, closed: false };
+    // the view, lens, hour and place before the briefing moved them: what a link to this briefing carries
+    const st0 = store.get();
+    const state0 = { view: st0.view, lens: st0.lens, overlays: st0.overlays, t: st0.t, focus: st0.focus };
+    const s = { sc, inp, hash0, state0, player: null, card: null, taps: null, offs: [], zone: null, drawnDay: undefined, closed: false };
     st = s;
     try { s.xf0 = renderer.getTransform(); } catch { s.xf0 = null; }
     appEl.setAttribute('data-brief', '');
@@ -174,6 +190,11 @@ export function mountBriefing(app) {
       onPause: () => player.pause(), onResume: () => player.resume(), onNext: () => player.next(), onPrev: () => player.prev(),
       onClose: () => close(), onStay: () => close({ stay: true }), onReplay: () => player.goTo(0),
       onAdd: () => { close(); try { app.openAddSheet?.({}); } catch { /* the sheet is optional */ } },
+      canLink: () => !!linkPlace(state0),
+      onLink: async () => {
+        const ok = await copyLink({ state: state0, brief: true }).catch(() => false);
+        app.toast?.({ message: ok ? 'Link copied' : 'Could not copy the link', ms: 3000 });
+      },
     });
     s.card = card;
     const cardEl = document.getElementById('brief-card');
@@ -202,9 +223,9 @@ export function mountBriefing(app) {
     layoutVars(s);
   }
 
-  /** A briefing that played to its end on live data keeps its digest (a run already kept is not kept twice). */
+  /** A full briefing that played to its end on live data keeps its digest (a run already kept is not kept twice). */
   function remember(s) {
-    if (!s.inp?.live || s.inp.friendPlace || !s.sc.run) return;
+    if (!s.inp?.live || s.inp.friendPlace || s.inp.only || !s.sc.run) return; // a one-place briefing would keep a digest without home
     try { memoryOf()?.save(s.sc.run, digestOf(s.inp), s.sc.dataLabel); } catch { /* storage may be blocked */ }
   }
 
@@ -405,8 +426,21 @@ export function mountBriefing(app) {
 
   Object.assign(api, {
     open, close, isOpen: () => !!st, script: () => (st ? st.sc : script), player: () => (st ? st.player : null),
-    refresh: rebuild,
-    destroy() { destroyed = true; if (st) close(); hold?.stop(); mo.disconnect(); rmo.disconnect(); ro?.disconnect(); unPlace?.(); removeEventListener('resize', placeSoon); clearTimeout(rebuildTimer); pill.destroy(); },
+    refresh: rebuild, startCard: () => !!startCard?.isOpen(),
+    destroy() { destroyed = true; startCard?.destroy(); if (st) close(); hold?.stop(); mo.disconnect(); rmo.disconnect(); ro?.disconnect(); unPlace?.(); unFocus?.(); removeEventListener('resize', placeSoon); clearTimeout(rebuildTimer); pill.destroy(); },
   });
-  return rebuild().then(() => api);
+  // ---------- the start card of a 'brief' link ----------
+  let startCard = null;
+  function offerFromLink() {
+    if (!openedBrief() || !script || destroyed) return;
+    const place = input?.friendPlace?.city || input?.friendPlace?.name || (input?.only ? String(store.get().focus?.label || input.only.city || '').split(',')[0].trim() : '')
+      || input?.home?.city || 'this place';
+    const secs = Math.max(5, Math.round((script.totalMs || 30000) / 5000) * 5);
+    startCard = mountStartCard(stage, {
+      title: `${place} · a ${secs}-second briefing`, sample: input?.live ? '' : input?.dataLabel || '',
+      onPlay: () => { open(); }, // under reduced motion the player opens each beat at its end, paused
+    });
+    stage.querySelector('#brief-start [data-act="play"]')?.focus({ preventScroll: true });
+  }
+  return rebuild().then(() => { offerFromLink(); return api; });
 }

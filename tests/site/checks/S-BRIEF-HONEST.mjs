@@ -129,8 +129,13 @@ function interp(S, t) {
 }
 
 /** Everything the check needs from one briefing played from the pill to the end card, then closed. */
-async function play(page, assert, T, { doubtOff = false, near = true } = {}) {
+async function play(page, assert, T, { doubtOff = false, near = true, solo = false } = {}) {
   await seed(page, { near });
+  if (solo) {
+    // C2-01: a briefing of one place, the seeded person (not in home's city), focused the way a card focuses it
+    await page.eval(`(() => { const p = __wse.pins.all().find((x) => x.name === ${JSON.stringify(NAME)}); __wse.store.set({ focus: __wse.pins.focusOf(p.id) }); })()`);
+    await page.waitFor(`/^Play briefing for Portland/.test((document.getElementById('brief-pill') || {}).textContent || '')`, { timeout: 15000 });
+  }
   if (doubtOff) await page.eval(`__wse.store.set({ overlays: { ...__wse.store.get().overlays, doubt: false } })`);
   const doubtBefore = await page.eval(`!!__wse.store.get().overlays.doubt`);
   const before = await page.eval(`({ keys: Object.keys(localStorage) })`);
@@ -269,9 +274,9 @@ function judge(r, assert, T, { live, fixture, noSd, caps }) {
   assert.ok(rec.frames.length > 0 && rec.frames.every((f) => f.doubt === true), T(`H5: store.overlays.doubt is true on every frame of every beat (${rec.frames.filter((f) => !f.doubt).length} frames with it off)`));
 }
 
-function judgePrivacy(r, assert, T) {
-  // the person is on a card on screen
-  assert.ok(r.rec.snaps.some((s) => s.text.includes(NAME) && s.id.startsWith('people')), T(`Privacy: the card shows the person's name on screen (a people beat names ${NAME})`));
+function judgePrivacy(r, assert, T, solo = false) {
+  // the person is on a card on screen (a people beat, or the title of a briefing of that person alone)
+  assert.ok(r.rec.snaps.some((s) => s.text.includes(NAME) && s.id.startsWith(solo ? 'title' : 'people')), T(`Privacy: the card shows the person's name on screen (${solo ? 'the title' : 'a people beat'} names ${NAME})`));
   // and nowhere else
   const lc = (s) => String(s).toLowerCase();
   const leaks = (list) => list.filter((s) => lc(s).includes(TOKEN) || lc(decodeURIComponent(String(s).replace(/%(?![0-9a-f]{2})/gi, ''))).includes(TOKEN) || lc(s).includes(lc(encodeURIComponent(NAME))));
@@ -308,6 +313,14 @@ async function oneViewport(page, baseUrl, vp, assert, tag, opts) {
     judgePrivacy(r, assert, T);
     judgeArtifact(r, assert, T, new URL(baseUrl).origin);
   }
+  // C2-01's variant: the same rules over a briefing of one place (the person), which is marked solo and has no people chapter
+  const T = (s) => `${tag} ${vp.name} one place: ${s}`;
+  await READ.boot(page, baseUrl, vp);
+  const r = await play(page, assert, T, { solo: true });
+  assert.ok(r.script.every((b) => b.chapter !== 'people') && r.script.some((b) => b.place && b.place.kind === 'person'), T('a briefing of the person alone'));
+  judge(r, assert, T, opts);
+  judgePrivacy(r, assert, T, true);
+  judgeArtifact(r, assert, T, new URL(baseUrl).origin);
 }
 
 /** A page per viewport on one browser, both at once; every failure is reported. */

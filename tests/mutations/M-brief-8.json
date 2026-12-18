@@ -1,0 +1,11 @@
+{
+  "id": "brief-8",
+  "file": "site/js/links.js",
+  "find": "  const place = linkPlace(state);\n",
+  "replace": "  const place = linkPlace(state) || (state.focus?.kind === 'person' ? String(globalThis.__wse?.pins?.all?.().find((p) => p.kind === 'person')?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') || null : null);\n",
+  "checks": [
+    "S-BRIEF-LINK"
+  ],
+  "expect": "killed",
+  "note": "The link builder writes the focused person's name into the hash (lower-cased to fit the grammar). Killed by S-BRIEF-LINK (a person focus never gives a brief link or a name; the address never carries the name)."
+}

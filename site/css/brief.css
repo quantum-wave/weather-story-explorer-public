@@ -100,3 +100,18 @@
 @media (max-width: 899px) {
   #app[data-brief] .mlg { bottom: calc(var(--brief-tl, 0px) + var(--brief-card-h, 0px) + 20px); max-height: calc(100% - var(--brief-tl, 0px) - var(--brief-card-h, 0px) - 128px); }
 }
+
+/* C2-02: the start card a 'brief' link opens on, centred on the chart; its Play is at least 44 px tall at every width. */
+#stage > .brief-start {
+  position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  box-sizing: border-box; width: min(360px, calc(100% - 24px)); padding: 16px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--glass-solid); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--r-sheet);
+  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font: 400 15px/20px var(--font-ui);
+}
+.brief-start p, .brief-start h2 { margin: 0; }
+.brief-start-kicker { font: 600 12px/16px var(--font-ui); color: var(--text-2); }
+.brief-start-title { font: 600 18px/24px var(--font-ui); overflow-wrap: anywhere; text-wrap: balance; }
+.brief-start-row { display: flex; gap: 8px; margin-top: 4px; }
+.brief-start .brief-btn { min-height: 44px; font-size: 15px; }
+.brief-start .brief-start-play { flex: 2 1 0; }
+.brief-start .brief-btn[data-act="dismiss"] { color: var(--text-2); border-color: transparent; }

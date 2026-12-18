@@ -200,3 +200,12 @@ test('two runs a day apart with the same weather on the same dates give the sing
   assert.equal(then.reason, now.reason);
   assert.deepEqual(M.sinceLines(then, now), ['Same as your last briefing.']);
 });
+
+test('a briefing of one place (input.only) has no since beat, even with a digest of that place', () => {
+  const a = input({ wet: dayRain });
+  const o = input({ wet: dayRain, previous: prevOf(a) });
+  o.only = { key: 'home', kind: 'place', name: 'Somewhere', city: 'San Francisco', lat: 37.77, lon: -122.42 };
+  const sc = B.buildScript(o);
+  assert.ok(sc.beats.length > 3, 'the place briefing still plays');
+  assert.ok(!sc.beats.some((b) => b.chapter === 'since'));
+});

@@ -413,3 +413,14 @@ test('no listener, subscription or raf is left after exit()', async () => {
   w2.player.exit();
   assert.equal(w2.subs.size, 0); assert.equal(w2.pending.size, 0);
 });
+
+test('a one-place script (solo) that plays to its end leaves wse.v1.brief untouched', async () => {
+  const w = world();
+  w.script.solo = true;
+  const before = JSON.stringify({ run: 'old', finishedAt: 'x', plays: 4 });
+  w.storage.data[BRIEF_KEY] = before;
+  w.player.start(); await w.flush();
+  for (let i = 0; i < 400 && w.player.state() !== 'ended'; i++) { w.frame(); await w.flush(); }
+  assert.equal(w.player.state(), 'ended');
+  assert.equal(w.storage.data[BRIEF_KEY], before);
+});

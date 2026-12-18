@@ -13,6 +13,7 @@ export const KICKER = Object.freeze({
   people: 'Your people',
   places: 'Your places',
   trip: 'Your next trip',
+  tripSolo: 'This trip', // a briefing of one trip that may not be the next one
   sure: 'How sure is this?',
   end: 'The end',
 });

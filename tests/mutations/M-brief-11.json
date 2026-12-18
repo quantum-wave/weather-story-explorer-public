@@ -1,0 +1,11 @@
+{
+  "id": "brief-11",
+  "file": "site/js/brief/card.js",
+  "find": "    bLink.hidden = !(ended && !!h.canLink?.());",
+  "replace": "    bLink.hidden = !ended;",
+  "checks": [
+    "S-BRIEF-LINK"
+  ],
+  "expect": "killed",
+  "note": "The end card offers 'Copy link to this briefing' for a briefing whose place the link cannot name (a person). Killed by S-BRIEF-LINK (a person briefing offers no link)."
+}

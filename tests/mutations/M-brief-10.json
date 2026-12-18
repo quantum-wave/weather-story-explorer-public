@@ -1,0 +1,11 @@
+{
+  "id": "brief-10",
+  "file": "site/js/share/hashgrammar.js",
+  "find": "  const brief = parts[parts.length - 1] === 'brief';",
+  "replace": "  const brief = false;",
+  "checks": [
+    "S-BRIEF-LINK"
+  ],
+  "expect": "killed",
+  "note": "A link ending in 'brief' is not read as one: no start card. Killed by S-BRIEF-LINK (the start card waits)."
+}

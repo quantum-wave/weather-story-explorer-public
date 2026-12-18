@@ -3,7 +3,8 @@
 //   parseHash(hash)    -> parts or null
 //   applyHash(hash)    -> sets the store from a link, snapping the time to a real step; returns {applied, snapped, notice}
 //   installLinks()     -> applies the opening hash, mirrors state into the hash (<= 2 per second), listens for hashchange
-//   copyLink()         -> copies canonicalUrl + hash; true on success
+//   copyLink(opts)     -> copies canonicalUrl + hash; true on success ({brief: true}: the link opens the Briefing's start card)
+//   openedBrief()      -> true when the page was opened by a link ending in 'brief' (read once, before the hash is mirrored)
 import { store } from './state.js';
 import * as data from './data/index.js';
 import { isReservedHash, LENS_CODES, LENS_FILL } from './contract.js';
@@ -29,12 +30,17 @@ function stampFor(state) {
   return utcStamp(new Date(Math.round(data.validTime(t).getTime() / HOUR) * HOUR));
 }
 
-/** State -> hash. A person's pin (focus.kind 'person', or no numeric gazetteer placeRef) contributes no place. */
-export function formatHash(state = store.get()) {
+/** The place token a state's link would carry: a gazetteer city of a focus that is not a person, else null. */
+export function linkPlace(state = store.get()) {
   const f = state.focus;
-  const place = f && f.kind !== 'person' ? placeToken(f.placeRef) : null;
+  return f && f.kind !== 'person' ? placeToken(f.placeRef) : null;
+}
+
+/** State -> hash. A person's pin (focus.kind 'person', or no numeric gazetteer placeRef) contributes no place. */
+export function formatHash(state = store.get(), { brief = false } = {}) {
+  const place = linkPlace(state);
   const lens = validLens(state.lens) ? state.lens : 'z';
-  return buildHash({ view: state.view, lens, jetline: !!state.overlays?.jetline, validTime: stampFor(state), place });
+  return buildHash({ view: state.view, lens, jetline: !!state.overlays?.jetline, validTime: stampFor(state), place, brief: !!brief && !!place });
 }
 
 /** Resolve a place token to a focus. 'sf' is built in; other ids need `gazetteer.byId` (optional, see report). */
@@ -107,12 +113,15 @@ export async function applyHash(hash = location.hash) {
   } finally { applying = false; }
 }
 
-let installed = false;
+let installed = false, opened = false;
+/** True when the page was opened by a link ending in 'brief' that applied (the Briefing shows its start card). */
+export function openedBrief() { return opened; }
 /** Call once after the manifest has loaded. Returns an uninstall function. */
 export async function installLinks() {
   if (installed) return () => {};
   installed = true;
-  await applyHash(location.hash);
+  const first = await applyHash(location.hash);
+  opened = !!first.applied && !!parseGrammar(location.hash)?.brief;
   let last = 0, timer = null, lastWritten = '';
   const write = () => {
     timer = null; last = Date.now();
@@ -150,13 +159,13 @@ async function canonicalUrl() {
   return canonical;
 }
 /** The shareable link: canonicalUrl (config.json) + hash; off the artifact the page's own address. */
-export async function linkText(state = store.get()) {
+export async function linkText(state = store.get(), opts = {}) {
   const base = (await canonicalUrl()) || (/^https?:/.test(location.href) ? location.href.split('#')[0] : '');
-  return base + formatHash(state);
+  return base + formatHash(state, opts);
 }
 
-export async function copyLink() {
-  const text = await linkText();
+export async function copyLink(opts = {}) {
+  const text = await linkText(opts.state || store.get(), { brief: !!opts.brief });
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
   try {
     const ta = document.createElement('textarea');

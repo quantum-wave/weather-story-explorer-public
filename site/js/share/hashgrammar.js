@@ -1,4 +1,5 @@
-// Deep-link grammar (SPEC section 7), pure: #<view>-<layers>-<YYYYMMDDHH>[-<place>].
+// Deep-link grammar (SPEC section 7), pure: #<view>-<layers>-<YYYYMMDDHH>[-<place>][-brief].
+// A final 'brief' token (C2-02) asks the page to offer the Briefing of the linked place on a start card.
 // Only plain [a-z0-9-] reaches the page through claude.ai, so the grammar stays inside HASH_RE and avoids the
 // reserved names. A person's pin never appears: the place token is a gazetteer city id or 'sf', nothing else.
 import { HASH_RE, isReservedHash, LENS_CODES } from '../contract.js';
@@ -54,12 +55,14 @@ export function lensToken(lens, jetline) {
 }
 
 /**
- * parts: {view, layers, lens?, jetline?, validTime:'YYYYMMDDHH', place:'sf'|'c<id>'|null} -> '#np-zj-2026112212-sf'.
+ * parts: {view, layers, lens?, jetline?, validTime:'YYYYMMDDHH', place:'sf'|'c<id>'|null, brief?} -> '#np-zj-2026112212-sf'
+ * ('#np-zj-2026112212-sf-brief' with brief).
  * With a lens the token is the lens (and the jet outline); without one it is the legacy layers.
  */
-export function buildHash({ view, layers, lens, jetline, validTime, place }) {
+export function buildHash({ view, layers, lens, jetline, validTime, place, brief }) {
   const parts = [VIEW_IDS.includes(view) ? view : 'np', LENS_CODES.includes(lens) ? lensToken(lens, jetline) : layersToken(layers), validTime];
   if (place) parts.push(place);
+  if (brief) parts.push('brief');
   const h = parts.join('-');
   if (!HASH_RE.test(h) || isReservedHash(h)) throw new Error('hash grammar produced an unsafe hash: ' + h);
   return '#' + h;
@@ -68,7 +71,8 @@ export function buildHash({ view, layers, lens, jetline, validTime, place }) {
 /**
  * '#np-zj-2026112212-sf' -> {view, layers:{z,j,c,t}, lens, jetline, validTime, place, snapped:false}, or null if it is not ours.
  * `layers` is the letters present (the retired model); `lens` is the first letter ('t' reads as the Air mass lens 'a'; null for
- * '0'), `jetline` is a 'j' after another lens.
+ * '0'), `jetline` is a 'j' after another lens. A link ending in 'brief' adds `brief: true` (no key otherwise, so every older
+ * link parses exactly as before).
  */
 export function parseHash(hash) {
   if (typeof hash !== 'string') return null;
@@ -76,6 +80,8 @@ export function parseHash(hash) {
   if (!HASH_RE.test(h) || h === '' || isReservedHash(h)) return null;
   const parts = h.split('-');
   if (parts[parts.length - 1] === 'debug') parts.pop(); // WP3's #debug readout may ride along
+  const brief = parts[parts.length - 1] === 'brief';
+  if (brief) parts.pop();
   if (parts.length < 3 || parts.length > 4) return null;
   const [view, lay, stamp, place = null] = parts;
   if (!VIEW_IDS.includes(view)) return null;
@@ -86,5 +92,5 @@ export function parseHash(hash) {
   for (const k of LAYER_ORDER) layers[k] = lay.includes(k);
   const first = lay === '0' ? null : lay[0];
   const lens = first ? LEGACY_LENS[first] || first : null;
-  return { view, layers, lens, jetline: !!lens && lens !== 'j' && lay.includes('j'), validTime: stamp, place, snapped: false };
+  return { view, layers, lens, jetline: !!lens && lens !== 'j' && lay.includes('j'), validTime: stamp, place, snapped: false, ...(brief ? { brief: true } : {}) };
 }

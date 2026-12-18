@@ -10,9 +10,11 @@ export WSE_ARTIFACTS="${WSE_ARTIFACTS:-$PWD/out/test-artifacts}"
 mkdir -p "$WSE_ARTIFACTS" || exit 1
 PY="${WSE_PYTHON:-}"
 if [ -z "$PY" ]; then
-  if [ -x .venv/bin/python ]; then PY=.venv/bin/python
+  if [ -x .venv/bin/python ]; then PY="$PWD/.venv/bin/python"
   else PY=python3; fi
 fi
+# every step that runs Python uses the same interpreter: the site's fixture-regeneration unit test reads WSE_PYTHON (P11)
+export WSE_PYTHON="$PY"
 # site/data/ is built locally and git-ignored: in a clean clone or CI it is absent. Say so and skip its checks explicitly.
 if [ ! -f site/data/manifest.json ] && [ -z "${WSE_SKIP_SITE_DATA:-}" ]; then
   echo "note: site/data/manifest.json is not built here; checks that read it are skipped explicitly (WSE_SKIP_SITE_DATA=1)"

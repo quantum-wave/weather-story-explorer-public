@@ -49,7 +49,8 @@ export function mountCard(root, handlers = {}) {
   const bReplay = mk('replay', 'Replay', () => h.onReplay?.(), true);
   const bStay = mk('stay', 'Explore from here', () => h.onStay?.());
   const bAdd = mk('add', 'Add', () => h.onAdd?.());
-  controls.append(bPrev, bPause, bNext, bReplay, bStay, bAdd, bClose); // the reading order is the tab order
+  const bLink = mk('link', 'Copy link to this briefing', () => h.onLink?.());
+  controls.append(bPrev, bPause, bNext, bReplay, bStay, bAdd, bLink, bClose); // the reading order is the tab order
   card.append(segs, head, title, body, stamp, strip, controls, live);
   root.append(card);
   bPause.focus({ preventScroll: true });
@@ -92,6 +93,7 @@ export function mountCard(root, handlers = {}) {
     bPause.hidden = bPrev.hidden = bNext.hidden = ended;
     bReplay.hidden = bStay.hidden = !ended;
     bAdd.hidden = !(ended && !hasPlace);
+    bLink.hidden = !(ended && !!h.canLink?.()); // only when the link can name the briefed place's city
     bPause.textContent = state === 'paused' ? 'Play' : 'Pause';
     if (wasFocused && wasFocused.hidden) (ended ? bReplay : bPause).focus({ preventScroll: true });
   }
@@ -136,4 +138,27 @@ export function mountCard(root, handlers = {}) {
     },
   };
   return api;
+}
+
+/**
+ * The start card a 'brief' link opens on (C2-02): '{place} · a {n}-second briefing', the sample label when the data is not live, one Play
+ * button and a quieter 'Not now'. Centred on the chart; nothing plays until Play is pressed.
+ * DOM: section#brief-start[role=dialog][aria-label] > .brief-start-kicker?, h2.brief-start-title, button[data-act=play], button[data-act=dismiss].
+ */
+export function mountStartCard(root, { title, sample, onPlay, onDismiss } = {}) {
+  ensureCss();
+  const card = el('section'); card.id = 'brief-start'; card.className = 'brief-start';
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Briefing from a link');
+  if (sample) card.append(el('p', 'brief-start-kicker', sample));
+  card.append(el('h2', 'brief-start-title', title || 'A briefing'));
+  const row = el('div', 'brief-start-row');
+  const play = el('button', 'brief-btn brief-start-play', 'Play'); play.type = 'button'; play.dataset.act = 'play'; play.dataset.primary = 'true';
+  const not = el('button', 'brief-btn', 'Not now'); not.type = 'button'; not.dataset.act = 'dismiss';
+  row.append(play, not); card.append(row);
+  root.append(card);
+  let alive = true;
+  const destroy = () => { if (!alive) return; alive = false; card.remove(); };
+  play.addEventListener('click', () => { destroy(); onPlay?.(); });
+  not.addEventListener('click', () => { destroy(); onDismiss?.(); });
+  return { destroy, isOpen: () => alive };
 }
