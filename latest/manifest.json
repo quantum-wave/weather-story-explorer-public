@@ -1,0 +1,3315 @@
+{
+ "schema": 1,
+ "sample": false,
+ "model": "ECMWF IFS HRES",
+ "run": "2026-12-26T00:00Z",
+ "generated": "2026-12-26T15:55Z",
+ "attribution": "ECMWF open data CC-BY-4.0",
+ "climatology": {
+  "label": "ERA5 1990-2019",
+  "source": "WeatherBench2",
+  "method": "annual mean + 3 harmonics"
+ },
+ "checks": {
+  "mean_anomaly_gpm": {
+   "global": 29.4,
+   "nh": 27.2,
+   "tropics": 36.3
+  },
+  "grib_compare": {
+   "status": "pass",
+   "max_abs_gpm": 0.461,
+   "points": 5,
+   "tolerance_gpm": 1.0
+  }
+ },
+ "domains": {
+  "g1": {
+   "lon0": -180.0,
+   "lat0": 90.0,
+   "dlon": 1.0,
+   "dlat": -1.0,
+   "nx": 361,
+   "ny": 181
+  },
+  "np05": {
+   "lon0": 150.0,
+   "lat0": 75.0,
+   "dlon": 0.5,
+   "dlat": -0.5,
+   "nx": 321,
+   "ny": 131
+  }
+ },
+ "fields": {
+  "z500": {
+   "units": "gpm",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "z500.g1.a.bin",
+       "bytes": 714660,
+       "sha256": "d68bb69edb2dee2bd2b2e7df276d3f8eaab24ef2543e6882c47eb60b40d4a8e4"
+      },
+      "np05": {
+       "path": "z500.np05.a.bin",
+       "bytes": 377123,
+       "sha256": "86cb89521cce0a2bab85a42371323beeb055cef427ac0383cace0acf6faa7f06"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "z500.g1.b.bin",
+       "bytes": 674965,
+       "sha256": "c982d965a4a71aebbfa4aec2c5c5b2702ae2ce474acccf865d2f145e1ce398fa"
+      },
+      "np05": {
+       "path": "z500.np05.b.bin",
+       "bytes": 360791,
+       "sha256": "9e94104526a9bc2c3ba8334150c9afda462a78e1b6b8f4d95422d6bac03e4cb5"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "z500.g1.c.bin",
+       "bytes": 665191,
+       "sha256": "32eb5abe4952e93faafd212fb26602b51b4bf945668c62a5229bae6b353fe096"
+      },
+      "np05": {
+       "path": "z500.np05.c.bin",
+       "bytes": 346210,
+       "sha256": "c9c900441c42225f62a1437079afecc941e29167f1ed47126c64d0c60341eca3"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: gh 500 hPa",
+    "valid": null
+   }
+  },
+  "z500a": {
+   "units": "gpm",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "z500a.g1.a.bin",
+       "bytes": 711691,
+       "sha256": "cc29650cd9bded509663d4417886b112469387872d9c7e3c93bacdeb194f4ae1"
+      },
+      "np05": {
+       "path": "z500a.np05.a.bin",
+       "bytes": 377335,
+       "sha256": "e1663ac7db43dc13087ce32cf14f4a8f5807db8d118dfa1ff90fc1749722fca2"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "z500a.g1.b.bin",
+       "bytes": 671955,
+       "sha256": "6065ef132c3e92afbe1a468972a0d593f54242abd32e7f3b5e4fe51755e06354"
+      },
+      "np05": {
+       "path": "z500a.np05.b.bin",
+       "bytes": 360890,
+       "sha256": "86a60b6e1cc2f48c3a38648b9a68a85b6a3a667acc5e91b183d92a3f82e1202d"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "z500a.g1.c.bin",
+       "bytes": 663305,
+       "sha256": "21e413a19afc53ef9f848a7d026bef905eef3977efb4f49acaa65be4ccd87dab"
+      },
+      "np05": {
+       "path": "z500a.np05.c.bin",
+       "bytes": 344589,
+       "sha256": "62541e703b9e4657ec64e3fddf98d69bb10e19f488ad2bab2463069379b227d0"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: gh 500 hPa minus climatology",
+    "valid": null
+   }
+  },
+  "tp6": {
+   "units": "mm",
+   "scale": 0.01,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      20
+     ],
+     "files": {
+      "g1": {
+       "path": "tp6.g1.a.bin",
+       "bytes": 1063025,
+       "sha256": "21be70bc37d7a7dd7396c8711cca64be778184d17123266483ee0ea741f2ea5a"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      20,
+      40
+     ],
+     "files": {
+      "g1": {
+       "path": "tp6.g1.b.bin",
+       "bytes": 1098113,
+       "sha256": "ae2ef3108a6f274d73515ef166629ae788602179af5f71ed59506ca403913044"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      40,
+      60
+     ],
+     "files": {
+      "g1": {
+       "path": "tp6.g1.c.bin",
+       "bytes": 1100988,
+       "sha256": "937c1f87511145f85861fc7dbf9ff850bb40d009ba9d46a619f7ee46bb46ca50"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: tp, 6 h difference of the accumulation",
+    "valid": null
+   }
+  },
+  "z500sd": {
+   "units": "gpm",
+   "scale": 0.1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "z500sd.g1.a.bin",
+       "bytes": 839451,
+       "sha256": "23163b5b6e6c1001c359980b885b83f7b11795c4c53460646368b0568dafb779"
+      },
+      "np05": {
+       "path": "z500sd.np05.a.bin",
+       "bytes": 465180,
+       "sha256": "d3599a55d4825ca7cb25c8d66ff88668bdd61cc6cab6a3ff93cd369778bcaf8c"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "z500sd.g1.b.bin",
+       "bytes": 874471,
+       "sha256": "5ffbc31d7fa19696b078ba4ed6cd564485d363dab6b090463b66d450f5cfd7db"
+      },
+      "np05": {
+       "path": "z500sd.np05.b.bin",
+       "bytes": 481539,
+       "sha256": "16e9a8f1e28e9842ec108cb8699a8c0dd5ce7eb7f0d714470272ecadb9b0d780"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "z500sd.g1.c.bin",
+       "bytes": 864358,
+       "sha256": "3565d2b4e79d61b28209925653d56600e2e6be62d9b563643d6eb895be9322f1"
+      },
+      "np05": {
+       "path": "z500sd.np05.c.bin",
+       "bytes": 465419,
+       "sha256": "8256e1d376c8592c27d8cd31a5c037751bd4d17a84a59de793b2e5c905935f28"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: IFS ENS gh 500 hPa spread (es)",
+    "valid": null
+   }
+  },
+  "z500em": {
+   "units": "gpm",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "b",
+     "steps": [
+      0,
+      17
+     ],
+     "files": {
+      "g1": {
+       "path": "z500em.g1.b.bin",
+       "bytes": 409927,
+       "sha256": "454859c40b06a1b89b61d11de89cffb620003c758a2dea82e71d7f9d6edc8150"
+      },
+      "np05": {
+       "path": "z500em.np05.b.bin",
+       "bytes": 215009,
+       "sha256": "ecd2eef2e72b3f743360382edbe77091f2cacbcc942856ff839aefb2b7cf86db"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      17,
+      37
+     ],
+     "files": {
+      "g1": {
+       "path": "z500em.g1.c.bin",
+       "bytes": 434037,
+       "sha256": "bc546816ffcc619441cc85db00ea5ad5105543aab425c9f2a3a1a661bb85c650"
+      },
+      "np05": {
+       "path": "z500em.np05.c.bin",
+       "bytes": 225838,
+       "sha256": "9055e1b61a529e3b7b207086bd06c3a4414bb7cee4de286788951c69aab06401"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: IFS ENS gh 500 hPa ensemble mean (em)",
+    "valid": null
+   }
+  },
+  "pr1": {
+   "units": "%",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    24,
+    36,
+    48,
+    60,
+    72,
+    84,
+    96,
+    108,
+    120,
+    132,
+    144,
+    156,
+    168,
+    180,
+    192,
+    204,
+    216,
+    228,
+    240,
+    252,
+    264,
+    276,
+    288,
+    300,
+    312,
+    324,
+    336,
+    348,
+    360
+   ],
+   "domains": [
+    "g1"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      9
+     ],
+     "files": {
+      "g1": {
+       "path": "pr1.g1.a.bin",
+       "bytes": 346040,
+       "sha256": "2d5c63d0a6458d7ec2896ebe3819e4419617b8dd050be82efd7b492bfff4e6b8"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      9,
+      19
+     ],
+     "files": {
+      "g1": {
+       "path": "pr1.g1.b.bin",
+       "bytes": 434292,
+       "sha256": "70941821e49ab40df7e0564a43cd486a95058867e81e18c847d7feedb27c8af6"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      19,
+      29
+     ],
+     "files": {
+      "g1": {
+       "path": "pr1.g1.c.bin",
+       "bytes": 436989,
+       "sha256": "6180af1139adf614844db4983949b2f99211c956ef567d9b5c0777a6cf527e12"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: IFS ENS probability of 24 h precipitation >= 1 mm (tpg1), stored at the window's end hour",
+    "valid": null
+   }
+  },
+  "pr10": {
+   "units": "%",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    24,
+    36,
+    48,
+    60,
+    72,
+    84,
+    96,
+    108,
+    120,
+    132,
+    144,
+    156,
+    168,
+    180,
+    192,
+    204,
+    216,
+    228,
+    240,
+    252,
+    264,
+    276,
+    288,
+    300,
+    312,
+    324,
+    336,
+    348,
+    360
+   ],
+   "domains": [
+    "g1"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      9
+     ],
+     "files": {
+      "g1": {
+       "path": "pr10.g1.a.bin",
+       "bytes": 163526,
+       "sha256": "6dcbaf9aa7fa2afc99603f7027aa1f92f59545b144494a2f68681d06c623f80f"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      9,
+      19
+     ],
+     "files": {
+      "g1": {
+       "path": "pr10.g1.b.bin",
+       "bytes": 244132,
+       "sha256": "d0db0a912d5a697e8a4ae6151bc81a72d049282153ab3d4c8db86f12a56afb62"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      19,
+      29
+     ],
+     "files": {
+      "g1": {
+       "path": "pr10.g1.c.bin",
+       "bytes": 266184,
+       "sha256": "0c7b058b637c101e666ece243fea04dc238d2ab4349d85312eb1a8e06b4d0b5c"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: IFS ENS probability of 24 h precipitation >= 10 mm (tpg10), stored at the window's end hour",
+    "valid": null
+   }
+  },
+  "t850a": {
+   "units": "K",
+   "scale": 0.1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "t850a.g1.a.bin",
+       "bytes": 970422,
+       "sha256": "9c76f3e25558425ad5cd2a34af637f3c0c327d20659a6345b7cb98cda3b82aa0"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "t850a.g1.b.bin",
+       "bytes": 918614,
+       "sha256": "d74ca9cb273607ccfe1073ff6bb6b8ada158c03a989b2a5c63b66132a2caf06f"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "t850a.g1.c.bin",
+       "bytes": 911175,
+       "sha256": "eac1978a5db6d209f9fdb28982ce73e8baef0a7820c0ae71d432b8637b774930"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: t 850 hPa minus climatology, no-data where surface pressure is under 870 hPa",
+    "valid": null
+   }
+  },
+  "ws250": {
+   "units": "m/s",
+   "scale": 0.1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "ws250.g1.a.bin",
+       "bytes": 1185439,
+       "sha256": "48ccbcecb8fff4cb90bd20d06018ed0eabac61f88bbcd6b25f0b0c628082b7ca"
+      },
+      "np05": {
+       "path": "ws250.np05.a.bin",
+       "bytes": 686846,
+       "sha256": "b430026b13321c7294b343add1f74a7cea85d7b415ede68599e4f4a98b35b26b"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "ws250.g1.b.bin",
+       "bytes": 1127856,
+       "sha256": "33071b26b0183dc12ce6a5715d84b5030e3ebecfa2f4cfd840189e880e743856"
+      },
+      "np05": {
+       "path": "ws250.np05.b.bin",
+       "bytes": 662776,
+       "sha256": "4e29d142d0d14fda6d6b6c20ea8363219ff60256c524a7a0aa90c5014c208597"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "ws250.g1.c.bin",
+       "bytes": 1116742,
+       "sha256": "54711c2d43a3d5e688a00b76c3c4e9378ac8513916a5d0f504579e2b9d25c9ff"
+      },
+      "np05": {
+       "path": "ws250.np05.c.bin",
+       "bytes": 629891,
+       "sha256": "8faec57f2404ec453ebff6f5daf5304cd039c57f6a95987cdb296406698b6d7b"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: wind speed from u, v 250 hPa on the native grid",
+    "valid": null
+   }
+  },
+  "msl": {
+   "units": "Pa",
+   "scale": 10,
+   "offset": 101325,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168,
+    174,
+    180,
+    186,
+    192,
+    198,
+    204,
+    210,
+    216,
+    222,
+    228,
+    234,
+    240,
+    246,
+    252,
+    258,
+    264,
+    270,
+    276,
+    282,
+    288,
+    294,
+    300,
+    306,
+    312,
+    318,
+    324,
+    330,
+    336,
+    342,
+    348,
+    354,
+    360
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "msl.g1.a.bin",
+       "bytes": 878564,
+       "sha256": "33443d494fc7d3946ef64e8d95d51d44a673a13bfe78787991d1eb884705436c"
+      },
+      "np05": {
+       "path": "msl.np05.a.bin",
+       "bytes": 513722,
+       "sha256": "495a24d6ebc54a3eb43a7dea2c69992c6c14455f699781f3f24cd0d5c6e22b27"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      41
+     ],
+     "files": {
+      "g1": {
+       "path": "msl.g1.b.bin",
+       "bytes": 830290,
+       "sha256": "37a21a519222d19ef4fa197d11ade51eb0f4985f609f8889e54e810dc01a7883"
+      },
+      "np05": {
+       "path": "msl.np05.b.bin",
+       "bytes": 480931,
+       "sha256": "2dd2fb9d2ebf243425b0624d7663a65f5f8162042260b1e851b20d7b54c7262d"
+      }
+     }
+    },
+    {
+     "id": "c",
+     "steps": [
+      41,
+      61
+     ],
+     "files": {
+      "g1": {
+       "path": "msl.g1.c.bin",
+       "bytes": 829564,
+       "sha256": "1e7b61ef0777842cb9bfa8632aecae5e074ebf0f5b8da1382f95c1bf14428614"
+      },
+      "np05": {
+       "path": "msl.np05.c.bin",
+       "bytes": 478424,
+       "sha256": "0a65e64729a5336ff201551b37a37fcb71fdbb94899966abd9d11b2f487bbd23"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: msl",
+    "valid": null
+   }
+  },
+  "t2m": {
+   "units": "K",
+   "scale": 0.1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168
+   ],
+   "domains": [
+    "g1"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "t2m.g1.a.bin",
+       "bytes": 1069976,
+       "sha256": "8a95221eb45a44f4f1977ccc2c8adddb5685e6eadf1ad4ab7ade41f3083f4199"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      29
+     ],
+     "files": {
+      "g1": {
+       "path": "t2m.g1.b.bin",
+       "bytes": 407561,
+       "sha256": "6088b7c257cd9779e33303b365e864ecd07b3dd032b96b9eeb77345210350064"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: 2t, 2 m temperature",
+    "valid": null
+   }
+  },
+  "ivt": {
+   "units": "kg/m/s",
+   "scale": 1,
+   "offset": 0,
+   "nodata": -32768,
+   "filter": "dx-shuffle",
+   "steps": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42,
+    48,
+    54,
+    60,
+    66,
+    72,
+    78,
+    84,
+    90,
+    96,
+    102,
+    108,
+    114,
+    120,
+    126,
+    132,
+    138,
+    144,
+    150,
+    156,
+    162,
+    168
+   ],
+   "domains": [
+    "g1",
+    "np05"
+   ],
+   "chunks": [
+    {
+     "id": "a",
+     "steps": [
+      0,
+      21
+     ],
+     "files": {
+      "g1": {
+       "path": "ivt.g1.a.bin",
+       "bytes": 1190182,
+       "sha256": "7b52434ec9ea114be2ae58faaeb4a8a5a959afec64dffbaf6d5160d54dbddcbc"
+      },
+      "np05": {
+       "path": "ivt.np05.a.bin",
+       "bytes": 743089,
+       "sha256": "d3d97a44b867a9b2f2eb3ad5298b1c02c568c3ec2b1016b4ac5167a8a0791ea7"
+      }
+     }
+    },
+    {
+     "id": "b",
+     "steps": [
+      21,
+      29
+     ],
+     "files": {
+      "g1": {
+       "path": "ivt.g1.b.bin",
+       "bytes": 452304,
+       "sha256": "d8680b4050b2eade33e1af6eeac6374945230040738a773b86f42465735e477c"
+      },
+      "np05": {
+       "path": "ivt.np05.b.bin",
+       "bytes": 282706,
+       "sha256": "ccc0e9edc58bbca8eb620b76b8de4a7e124f833517de03a8d5b50e5f5f360271"
+      }
+     }
+    }
+   ],
+   "source": {
+    "dataset": "ECMWF IFS HRES 0.25 deg open data: IVT from q, u, v 1000-300 hPa and sp",
+    "valid": null
+   }
+  }
+ },
+ "probes": [
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5650
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5460
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5578
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5869
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5445
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500",
+   "domain": "g1",
+   "step": 0,
+   "value": 5785
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5627
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5461
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5569
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5880
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5574
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500",
+   "domain": "g1",
+   "step": 360,
+   "value": 5429
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500",
+   "domain": "np05",
+   "step": 0,
+   "value": 5649
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500",
+   "domain": "np05",
+   "step": 0,
+   "value": 5470
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500",
+   "domain": "np05",
+   "step": 0,
+   "value": 5588
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500",
+   "domain": "np05",
+   "step": 0,
+   "value": 5868
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500",
+   "domain": "np05",
+   "step": 0,
+   "value": 5461
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500",
+   "domain": "np05",
+   "step": 360,
+   "value": 5623
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500",
+   "domain": "np05",
+   "step": 360,
+   "value": 5455
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500",
+   "domain": "np05",
+   "step": 360,
+   "value": 5564
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500",
+   "domain": "np05",
+   "step": 360,
+   "value": 5876
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500",
+   "domain": "np05",
+   "step": 360,
+   "value": 5569
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": -18
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": -54
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": -10
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": 34
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": -63
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 0,
+   "value": 293
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": -30
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": -51
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": -11
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": 52
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": 90
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500a",
+   "domain": "g1",
+   "step": 360,
+   "value": -61
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 0,
+   "value": -20
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 0,
+   "value": -53
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 0,
+   "value": -8
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 0,
+   "value": 35
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 0,
+   "value": -61
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 360,
+   "value": -34
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 360,
+   "value": -65
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 360,
+   "value": -23
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 360,
+   "value": 50
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500a",
+   "domain": "np05",
+   "step": 360,
+   "value": 70
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.0
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.01
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.03
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.28
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.0
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 6,
+   "value": 0.02
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 2.72
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 5.99
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 1.91
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 0.0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 0.56
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "tp6",
+   "domain": "g1",
+   "step": 360,
+   "value": 0.0
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 2.3
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 3.1
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 3.2
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 1.0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 2.7
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 0,
+   "value": 1.1
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 100.4
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 87.6
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 52.7
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 17.2
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 119.2
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500sd",
+   "domain": "g1",
+   "step": 360,
+   "value": 137.1
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 0,
+   "value": 2.2
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 0,
+   "value": 3.1
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 0,
+   "value": 3.1
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 0,
+   "value": 1.0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 0,
+   "value": 2.4
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 360,
+   "value": 103.0
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 360,
+   "value": 89.6
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 360,
+   "value": 53.6
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 360,
+   "value": 18.1
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500sd",
+   "domain": "np05",
+   "step": 360,
+   "value": 120.6
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5457
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5353
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5678
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5882
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5484
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 144,
+   "value": 5256
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5578
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5499
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5579
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5886
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5470
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "z500em",
+   "domain": "g1",
+   "step": 360,
+   "value": 5525
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 144,
+   "value": 5442
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 144,
+   "value": 5346
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 144,
+   "value": 5685
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 144,
+   "value": 5882
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 144,
+   "value": 5497
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 360,
+   "value": 5576
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 360,
+   "value": 5497
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 360,
+   "value": 5582
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 360,
+   "value": 5882
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "z500em",
+   "domain": "np05",
+   "step": 360,
+   "value": 5475
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 100
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 100
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 4
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 17
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 0
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 24,
+   "value": 100
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 64
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 52
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 7
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 6
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 43
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "pr1",
+   "domain": "g1",
+   "step": 360,
+   "value": 53
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 100
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 39
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 0
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 0
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 24,
+   "value": 0
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 36
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 17
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 0
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 27
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "pr10",
+   "domain": "g1",
+   "step": 360,
+   "value": 3
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 0,
+   "value": -1.6
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 0,
+   "value": -0.6
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 0,
+   "value": -0.8
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 0,
+   "value": -6.9
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 0,
+   "value": 12.6
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 360,
+   "value": -1.6
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 360,
+   "value": 2.4
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 360,
+   "value": 1.7
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 360,
+   "value": 6.1
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "t850a",
+   "domain": "g1",
+   "step": 360,
+   "value": 0.4
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 43.0
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 36.6
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 29.8
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 27.1
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 40.8
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 0,
+   "value": 32.6
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 34.4
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 27.9
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 7.2
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 27.1
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 30.2
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "ws250",
+   "domain": "g1",
+   "step": 360,
+   "value": 67.5
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 0,
+   "value": 43.7
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 0,
+   "value": 35.9
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 0,
+   "value": 30.5
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 0,
+   "value": 27.1
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 0,
+   "value": 41.9
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 360,
+   "value": 36.6
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 360,
+   "value": 24.7
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 360,
+   "value": 9.3
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 360,
+   "value": 29.2
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ws250",
+   "domain": "np05",
+   "step": 360,
+   "value": 28.8
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 102105
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 101705
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 100885
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 101855
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 101845
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "msl",
+   "domain": "g1",
+   "step": 0,
+   "value": 102635
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 101815
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 100745
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 101485
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 101585
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 101745
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "msl",
+   "domain": "g1",
+   "step": 360,
+   "value": 100865
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "msl",
+   "domain": "np05",
+   "step": 0,
+   "value": 102065
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "msl",
+   "domain": "np05",
+   "step": 0,
+   "value": 101635
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "msl",
+   "domain": "np05",
+   "step": 0,
+   "value": 100845
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "msl",
+   "domain": "np05",
+   "step": 0,
+   "value": 101915
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "msl",
+   "domain": "np05",
+   "step": 0,
+   "value": 101935
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "msl",
+   "domain": "np05",
+   "step": 360,
+   "value": 101765
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "msl",
+   "domain": "np05",
+   "step": 360,
+   "value": 100635
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "msl",
+   "domain": "np05",
+   "step": 360,
+   "value": 101465
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "msl",
+   "domain": "np05",
+   "step": 360,
+   "value": 101595
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "msl",
+   "domain": "np05",
+   "step": 360,
+   "value": 101455
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 283.8
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 277.9
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 274.9
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 297.3
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 274.9
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 0,
+   "value": 284.5
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 283.2
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 276.3
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 276.0
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 297.0
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 273.8
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "t2m",
+   "domain": "g1",
+   "step": 168,
+   "value": 275.4
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 23
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 74
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 45
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 259
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 97
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 0,
+   "value": 254
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 69
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 49
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 30
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 113
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 59
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "field": "ivt",
+   "domain": "g1",
+   "step": 168,
+   "value": 133
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 0,
+   "value": 35
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 0,
+   "value": 85
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 0,
+   "value": 49
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 0,
+   "value": 224
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 0,
+   "value": 106
+  },
+  {
+   "name": "San Francisco",
+   "lat": 37.77,
+   "lon": -122.42,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 168,
+   "value": 81
+  },
+  {
+   "name": "Seattle",
+   "lat": 47.61,
+   "lon": -122.33,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 168,
+   "value": 52
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 168,
+   "value": 31
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 168,
+   "value": 140
+  },
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "field": "ivt",
+   "domain": "np05",
+   "step": 168,
+   "value": 62
+  }
+ ]
+}
