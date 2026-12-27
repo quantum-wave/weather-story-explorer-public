@@ -3,13 +3,13 @@
   --mlg-bg: rgba(12, 16, 20, .9); --mlg-ink: #E6E9ED; --mlg-ink2: #B4BDC7; --mlg-line: rgba(230, 233, 237, .55); --mlg-rule: rgba(230, 233, 237, .18);
   position: absolute; left: 12px; bottom: 12px; z-index: 6; width: 320px; max-width: calc(100% - 24px);
   max-height: calc(100% - 72px); overflow: auto; overscroll-behavior: contain;
-  background: var(--mlg-bg); color: var(--mlg-ink); border: 1px solid var(--mlg-rule); border-radius: 12px;
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+  background: var(--mlg-bg); color: var(--mlg-ink); border: 0; border-radius: 12px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 0 0 1px var(--mlg-rule), 0 6px 24px rgba(0, 0, 0, .28); /* the hairline is a shadow ring, so it takes no height from the card */
   font: 400 12px/15px var(--font-ui, system-ui, sans-serif); font-variant-numeric: tabular-nums;
 }
 [data-theme="light"] .mlg, .mlg[data-ground="paper"] {
   --mlg-bg: rgba(249, 246, 242, .93); --mlg-ink: #1C2024; --mlg-ink2: #444B54; --mlg-line: rgba(28, 32, 36, .6); --mlg-rule: rgba(28, 32, 36, .16);
-  box-shadow: 0 6px 24px rgba(28, 32, 36, .16);
+  box-shadow: 0 0 0 1px var(--mlg-rule), 0 6px 24px rgba(28, 32, 36, .16);
 }
 .mlg p { margin: 0; }
 .mlg-head { display: flex; align-items: center; min-height: 36px; gap: 4px; padding: 0 4px 0 0; }
@@ -36,6 +36,8 @@
 /* the two labels beside the unshaded gap drop to a second row so 12 px type never crowds -10 and +10 */
 .mlg-tick[data-align="end"], .mlg-tick[data-align="start"] { top: 19px; }
 .mlg-tick[data-align="end"]::before, .mlg-tick[data-align="start"]::before { top: -21px; height: 20px; }
+.mlg-tick[data-edge] { transform: translateX(-100%); } /* a label on the bar's right end stays inside the card */
+.mlg-tick[data-edge]::before { left: 100%; }
 .mlg-tick[data-row="2"] { top: 19px; }
 .mlg-tick[data-row="2"]::before { top: -21px; height: 20px; }
 /* Rain: twelve equal bands, a label on every edge, alternate rows. Labels on one row are two bands (2/12 of the bar) apart, so
@@ -48,17 +50,40 @@
 .mlg-tick[data-align="start"]::before { left: 0; }
 .mlg-unit { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--mlg-ink2); }
 .mlg-unit-name { color: var(--mlg-ink); font-weight: 500; }
+/* the mm / in switch below names the unit already; the text stays for screen readers and the checks, not for the eye */
+.mlg-unit-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mlg-units { align-self: flex-start; display: inline-flex; border: 1px solid var(--mlg-line); border-radius: 8px; overflow: hidden; }
 .mlg-unit-btn { height: 28px; min-width: 44px; padding: 0 12px; background: none; border: 0; color: var(--mlg-ink); font: 600 12px/15px var(--font-ui, system-ui, sans-serif); }
 .mlg-unit-btn + .mlg-unit-btn { border-left: 1px solid var(--mlg-line); }
 .mlg-unit-btn[aria-pressed="true"] { background: var(--mlg-ink); color: var(--mlg-bg); }
 .mlg-unit-btn:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: -3px; }
-/* a thumb needs 44 x 44 on a touch layout (DESIGN-SPEC: touch targets); the desktop pointer keeps the compact 28 px switch */
-@media (max-width: 899px), (pointer: coarse) { .mlg-unit-btn { height: 44px; min-width: 52px; } }
+/* a thumb needs 44 x 44 on a touch layout (DESIGN-SPEC: touch targets); the desktop pointer keeps the compact 28 px switch and the 36 px collapse row */
+@media (max-width: 899px), (pointer: coarse) {
+  .mlg-unit-btn { height: 44px; min-width: 52px; }
+  .mlg-head { min-height: 44px; }
+  .mlg-toggle { height: 44px; min-height: 44px; }
+  .mlg[data-collapsed="false"] .mlg-toggle { height: auto; min-height: 44px; }
+  .mlg-what { height: 44px; min-width: 44px; padding: 0 4px; }
+  /* The collapsed card is the spec's 36 px row (5.1), because the chart's share at the half snap is spent on its area (S-SHELL). Its two
+     buttons are still 44 px tall: they stand 4 px proud of the row above and below (negative block margin), over open chart, so a thumb
+     has the full target and the row keeps its short height and a full 32 px scale bar. The glass must not clip them. */
+  .mlg[data-collapsed="true"] { overflow: visible; }
+  .mlg[data-collapsed="true"] .mlg-head { min-height: 36px; }
+  .mlg[data-collapsed="true"] .mlg-toggle, .mlg[data-collapsed="true"] .mlg-what { height: 44px; min-height: 44px; margin-block: -4px; }
+  /* the title ends in an ellipsis past 198 px, so a wider UI font (Linux CI, an Android system face) cannot widen the row and take chart
+     from the half snap; the open legend gives the whole title */
+  .mlg[data-collapsed="true"] .mlg-title { flex: 0 1 auto; max-width: 198px; }
+  .mlg-head { padding-right: 2px; }
+  .mlg-toggle { padding-left: 10px; }
+}
 .mlg-ends { display: flex; flex: 1 1 100%; justify-content: space-between; }
 .mlg-row { display: flex; align-items: center; gap: 8px; color: var(--mlg-ink2); }
 .mlg-swatch { flex: none; width: 28px; height: 8px; display: block; }
 .mlg-line { fill: none; stroke: var(--mlg-ink); stroke-width: 1.4; stroke-linecap: round; overflow: visible; }
+.mlg-line-spread { stroke-width: 2.5; }
+.mlg-line-isotach { stroke: #a7e700; filter: drop-shadow(0 0 .5px #1C2024); } /* the map's own inks: lenses/jet.js isotachInk, chart-tokens.js contextContour */
+.mlg[data-ground="paper"] .mlg-line-isotach { stroke: #00724b; filter: none; }
+.mlg-line-context { stroke-width: 1; opacity: .5; }
 .mlg-label-num { color: var(--mlg-ink); font-weight: 700; margin-right: -2px; }
 .mlg-hatch-swatch { height: 10px; border: 1px solid var(--mlg-rule); background: repeating-linear-gradient(135deg, var(--mlg-line) 0 1px, transparent 1px 5px); }
 .mlg-foot { color: var(--mlg-ink2); padding-top: 8px; border-top: 1px solid var(--mlg-rule); }
@@ -68,6 +93,5 @@
   .mlg[data-collapsed="true"] .mlg-chev { display: none; }
   /* over the chart, clear of the docked scrubber and the sheet */
   .mlg { width: auto; right: 12px; bottom: calc(var(--sheet-h, 170px) + var(--timeline-h, 0px) + 8px); max-height: calc(100% - var(--sheet-h, 170px) - var(--timeline-h, 0px) - 72px); }
-  .mlg[data-collapsed="true"] { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .mlg-chev { transition: none; } }

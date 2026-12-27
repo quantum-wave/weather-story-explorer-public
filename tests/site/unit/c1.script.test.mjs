@@ -460,24 +460,26 @@ test('H4 without z500sd, or without lens c, the chapter is a held beat on lens z
 
 // ---------- H6 and H8 sources ----------
 
-test('H6 every beat’s kicker carries the data label when the data is not live', () => {
-  for (const k of ['sample15', 'nomean', 'small']) for (const b of B.buildScript(IN[k]).beats) assert.ok(b.kicker.includes(IN[k].dataLabel), `${k} ${b.id}: ${b.kicker}`);
+test('H6 every beat carries the data label, and a kicker that is the chapter’s name alone, when the data is not live', () => {
+  for (const k of ['sample15', 'nomean', 'small']) for (const b of B.buildScript(IN[k]).beats) { assert.equal(b.label, IN[k].dataLabel, `${k} ${b.id}: ${b.label}`); assert.ok(b.kicker && !b.kicker.includes(IN[k].dataLabel), `${k} ${b.id}: ${b.kicker}`); }
   const rec = B.buildScript(inject({ live: false }));
-  for (const b of rec.beats) assert.ok(b.kicker.includes('Recorded · 17 Nov · not live'), b.id);
+  for (const b of rec.beats) assert.equal(b.label, 'Recorded · 17 Nov · not live', b.id);
+  assert.equal(rec.label, 'Recorded · 17 Nov · not live', 'the start card reads the same label');
   assert.equal(rec.sample, true); assert.equal(rec.dataLabel, 'Recorded · 17 Nov · not live');
   const live = B.buildScript(inject({}));
   assert.equal(live.sample, false);
-  for (const b of live.beats.filter((x) => x.chapter !== 'title')) assert.ok(!b.kicker.includes('ECMWF'), 'on live data only the title beat names the run');
-  assert.match(live.beats[0].kicker, /ECMWF run/);
+  for (const b of live.beats.filter((x) => x.chapter !== 'title')) assert.equal(b.label, '', 'on fresh live data only the title beat carries a label, the run');
+  assert.match(live.beats[0].label, /ECMWF run/); assert.equal(live.label, '');
 });
 
-test('freshness: a stale live run puts the app’s own age line on the title; the end card promises the next update only when fresh', () => {
+test('freshness: a stale live run puts the app’s own age line on every beat; the end card promises the next update only when fresh', () => {
   const fresh = B.buildScript(inject({}));
   assert.ok(fresh.beats.at(-1).lines.includes(C.nextUpdate('9 pm')), 'generated 09:30Z plus 12 h, shown in UTC');
   const old = inject({ nowH: 30 });
   old.nowMs = ORIGIN + 30 * HOUR;
   const s = B.buildScript(old);
-  assert.equal(s.beats[0].kicker, P.EMPTY.stale(30));
+  for (const b of s.beats) assert.equal(b.label, P.EMPTY.stale(30), b.id);
+  assert.equal(s.label, P.EMPTY.stale(30));
   assert.equal(s.beats.at(-1).lines.some((l) => /Next update/.test(l)), false);
   assert.equal(B.buildScript(inject({ live: false })).beats.at(-1).lines.some((l) => /Next update/.test(l)), false);
 });

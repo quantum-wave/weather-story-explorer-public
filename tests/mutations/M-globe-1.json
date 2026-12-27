@@ -1,0 +1,11 @@
+{
+ "id": "globe-1",
+ "file": "site/js/render/globe.js",
+ "find": "const l = (((r0[0] + dxDeg + 180) % 360) + 360) % 360 - 180;",
+ "replace": "const l = r0[0] + dxDeg;",
+ "checks": [
+  "unit:wp9.globe.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W2-05 globe math: a spin no longer wraps longitude into -180..180, so the rotation grows without bound across the date line (Josh point 12). Killed by the spinOnly unit test."
+}

@@ -1,0 +1,11 @@
+{
+ "id": "n24-search",
+ "file": "site/js/pins/gazetteer.js",
+ "find": "  return Math.min(prev[lb], max + 1);",
+ "replace": "  return max + 1;",
+ "checks": [
+  "unit:tests/site/unit/n24.search.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "Typo tolerance finds nothing: \"coastanoa\" no longer reaches Costanoa."
+}

@@ -154,9 +154,8 @@ function beat(R, o) {
   const lines = (o.lines || []).filter((l) => typeof l === 'string' && l && l.length <= MAX_LINE_CHARS).slice(0, MAX_LINES);
   const sure = o.sure ?? null;
   const camera = o.place && o.cam ? { lat: o.place.lat, lon: o.place.lon, zoom: zoomOf(sure, o.t0, o.t1) } : null;
-  const kicker = o.kicker ?? (R.live ? o.kick : (R.dataLabel ? `${o.kick} · ${R.dataLabel}` : o.kick));
   return {
-    id: o.id, chapter: o.chapter, ...(o.hook ? { hook: o.hook } : {}), kicker, title: o.title, lines,
+    id: o.id, chapter: o.chapter, ...(o.hook ? { hook: o.hook } : {}), kicker: o.kick, label: o.label ?? R.label, ...(o.note ? { note: o.note } : {}), title: o.title, lines,
     view: o.view ?? (o.place ? viewFor(o.place.lat, o.place.lon) : 'nh'), lens: o.lens || 'z', camera,
     t0: o.t0, t1: o.t1, ms: clamp(o.ms, MIN_BEAT_MS, MAX_BEAT_MS), place: o.place || null, sure,
     strip: !!o.strip, ...(o.zoneCaptions ? { zoneCaptions: o.zoneCaptions } : {}),
@@ -180,10 +179,8 @@ function soloLabel(p) {
 function titleBeat(R) {
   const cov = R.homeDays?.coverage;
   const weekday = R.live && cov && finite(cov.viewerOffset) ? weekdayLong(localDate(R.input.nowMs, cov.viewerOffset)) : '';
-  const stale = R.live && staleness(R.input.manifest, R.input.nowMs);
-  const kicker = !R.live ? R.dataLabel : stale === 'stale' || stale === 'very-stale' ? P.EMPTY.stale(Math.round(ageHours(R.input.manifest, R.input.nowMs))) : R.dataLabel;
   return beat(R, {
-    id: 'title', chapter: 'title', kick: C.KICKER.title, kicker: kicker || C.KICKER.title, title: C.titleFor(R.solo ? soloLabel(R.main) : R.main?.city || 'your place', weekday),
+    id: 'title', chapter: 'title', kick: C.KICKER.title, label: R.label || R.dataLabel, title: C.titleFor(R.solo ? soloLabel(R.main) : R.main?.city || 'your place', weekday),
     t0: R.nowH, t1: R.nowH, ms: BEAT_MS.title,
   });
 }
@@ -224,7 +221,7 @@ function sinceBeat(R) {
   const lines = then && now ? sinceLines(then, now) : null;
   if (!lines || lines.some((l) => l.length > MAX_LINE_CHARS)) return null;
   return beat(R, {
-    id: 'since', chapter: 'since', kicker: C.sinceKicker(prev.label), title: C.TITLE.since, lines, view: 'nh', lens: 'z',
+    id: 'since', chapter: 'since', kick: C.KICKER.since, note: prev.label || '', title: C.TITLE.since, lines, view: 'nh', lens: 'z',
     t0: R.nowH, t1: R.nowH, ms: BEAT_MS.since, place: R.main, sure: sureOf(R, key, R.nowH, R.nowH, phraseCover(R.homeDays)),
   });
 }
@@ -401,6 +398,13 @@ function endBeat(R, hasTrip, hasPeople) {
   return beat(R, { id: 'end', chapter: 'end', kick: C.KICKER.end, title: C.TITLE.end, lines, lens: 'z', t0: R.nowH, t1: R.nowH, ms: dur(R, 'end') });
 }
 
+/** What every screen of the briefing must say about its data: the data label when it is not live, the run's age when it is stale, else ''. */
+function labelOf(input) {
+  if (!input.live) return input.dataLabel || '';
+  const s = staleness(input.manifest, input.nowMs);
+  return s === 'stale' || s === 'very-stale' ? P.EMPTY.stale(Math.round(ageHours(input.manifest, input.nowMs))) : '';
+}
+
 /**
  * The script for an input (see gatherInput for its shape). Pure and synchronous: the same input gives a deep-equal Script.
  * Chapter order: title, [since], picture, home, [trip], [people x up to MAX_PEOPLE], sure, end.
@@ -413,7 +417,7 @@ export function buildScript(input, opts = {}) {
   const solo = !friend && !!input.only; // a briefing of one place other than home (a trip, a person, a place, a searched city)
   const main = friend ? { ...input.friendPlace, kind: 'shared' } : solo ? { ...input.only } : input.home ? { ...input.home, kind: 'home' } : null;
   const R = {
-    input, ...run, live: !!input.live, dataLabel: input.dataLabel || '', hasMean: !!input.hasMean, friend, solo, noDetail: false, main, morePeople: 0,
+    input, ...run, live: !!input.live, dataLabel: input.dataLabel || '', label: labelOf(input), hasMean: !!input.hasMean, friend, solo, noDetail: false, main, morePeople: 0,
     showSentences: opts.showSentences ?? C.SHOW_SENTENCES,
     nowH: clamp(finite(input.nowH) ? input.nowH : run.first, run.first, run.last),
     homeDays: main ? input.days?.[main.key] || [] : [],
@@ -428,15 +432,17 @@ export function buildScript(input, opts = {}) {
   beats.push(sureBeat(R));
   beats.push(endBeat(R, !!trip, people.length > 0));
   return {
-    run: input.manifest?.run || '', sample: !!input.manifest?.sample, dataLabel: R.dataLabel, beats,
+    run: input.manifest?.run || '', sample: !!input.manifest?.sample, dataLabel: R.dataLabel, label: R.label, beats,
     totalMs: beats.reduce((a, b) => a + b.ms, 0), morePeople: R.morePeople,
-    ...(solo ? { solo: true } : {}), // a briefing of one place: the player keeps no 'seen' record for it
+    ...(solo ? { solo: true } : {}), ...(friend ? { shared: true } : {}), // one place, or a friend's: the player keeps no 'seen' record for it
   };
 }
 
 // ---------- gathering the input from the app ----------
 
 const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+/** The viewer's own calendar day (YYYY-MM-DD) at `ms`, the form trip dates are kept in. */
+const localDay = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const startOfDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 
 /**
@@ -457,7 +463,7 @@ export function focusPlace(app) {
   const exactPin = fk.startsWith('pin:') ? app.pins.all().find((x) => `pin:${x.id}` === fk && x.kind === f.kind && same(x.city)) : null;
   if (f.kind === 'trip') {
     const t = app.pins.trips().filter((x) => same(x.city));
-    const today = new Date(app.now ? app.now() : Date.now()).toISOString().slice(0, 10);
+    const today = localDay(app.now ? app.now() : Date.now());
     const pick = exactTrip || t.find((x) => x.end >= today) || t[0]; // the soonest trip to this city that is not over
     if (pick) return { key: `trip:${pick.id}`, kind: 'trip', name: pick.label, city: pick.city.name, lat: pick.city.lat, lon: pick.city.lon, label: pick.label, start: pick.start, end: pick.end };
   } else if (f.kind === 'person' || f.kind === 'place') {
@@ -515,7 +521,8 @@ export async function gatherInput(app) {
     if (next && cov && ['detail', 'broad'].includes(story.tripState(next, tripToday, nowMs))) {
       const tp = { ...place(`trip:${next.id}`, 'trip', next.label, next.city), label: next.label, start: next.start, end: next.end };
       const from = Math.max(parseDay(next.start) - 12 * HOUR, startOfDay(anchor));
-      days[tp.key] = await story.buildDays(tp.lat, tp.lon, from, parseDay(next.end), dayOpts(tp));
+      // the trip card's own day classes; a bare app (the component tests) builds the same range here
+      days[tp.key] = (await app.home?.tripDays?.(next.id)) || await story.buildDays(tp.lat, tp.lon, from, parseDay(next.end), dayOpts(tp));
       sampleAt(tp);
       trips.push(tp);
     }

@@ -3,6 +3,7 @@
 //   - At most three ridges and three troughs in view (two of each on a phone at zoom 1), at least 1,500 km AND 120 screen px apart.
 //   - Not drawn where the no-clear-signal rule holds at the extremum, and never over a higher-priority label (a contour label, a
 //     control or the legend): a plate that would touch one is dropped, the next candidate takes the slot.
+//     The pins and their names, and the Briefing pill, register their boxes with addKeepOut: they win the spot too.
 //   - Tracked between frames: the nearest previous label of the same kind within 800 km keeps its identity and eases to the new place.
 // The finding, selecting and tracking parts are pure (no DOM) so tests drive them with plain arrays; `draw` is the only part that
 // reads the data client and the canvas. compose calls `draw` after the contour labels (section 15).
@@ -142,6 +143,16 @@ const drawnListeners = new Set();
 export function onPlatesChanged(fn) { drawnListeners.add(fn); return () => drawnListeners.delete(fn); }
 let shownKey = '';
 const notePlates = () => { const k = shown.map((q) => `${q.id}@${Math.round(q.x)},${Math.round(q.y)}`).join('|'); if (k === shownKey) return; shownKey = k; for (const fn of drawnListeners) { try { fn(); } catch { /* a listener never stops the draw */ } } };
+const keepOuts = new Set(), keepOutListeners = new Set();
+let keepOutN = 0;
+/** Register `fn(mv, state)` -> [{x, y, w, h}] in map px: what the screen draws over the plates later in the frame. Returns the way to stop. */
+export function addKeepOut(fn) { keepOuts.add(fn); keepOutChanged(); return () => { keepOuts.delete(fn); keepOutChanged(); }; }
+/** A registered box moved, came or went: the next frame places the plates again (the renderer's frame key holds keepOutRev). */
+export function keepOutChanged() { keepOutN++; for (const fn of keepOutListeners) fn(); }
+export const keepOutRev = () => keepOutN;
+export function onKeepOut(fn) { keepOutListeners.add(fn); return () => keepOutListeners.delete(fn); }
+/** Is this frame the map on screen? A still (a share image) has no pins and no controls on it. */
+const isScreen = (mv) => { const cv = typeof document !== 'undefined' ? document.getElementById?.('map') : null; return !!cv && Math.abs(mv.W - cv.clientWidth) <= 2 && Math.abs(mv.H - cv.clientHeight) <= 2; };
 /** The inputs of the last draw's selection (every candidate with its signal, the keep-out rectangles, the cap and the frame), for tests. */
 export let lastDraw = { cands: [], blocked: [], cap: 0, W: 0, H: 0 };
 
@@ -170,6 +181,7 @@ export function draw(ctx, mv, opts = {}) {
     memo = { key, cands: findExtrema(vals, dom, { unit: 0.1, spread: sd }) };
   }
   const blocked = [...(opts.avoid || [])];
+  if (keepOuts.size && isScreen(mv)) for (const fn of keepOuts) { try { blocked.push(...fn(mv, s)); } catch (e) { console.error('plate keep-out failed', e); } }
   const pad = (r) => ({ x: r.x - SLACK, y: r.y - SLACK, w: r.w + 2 * SLACK, h: r.h + 2 * SLACK });
   blocked.splice(0, blocked.length, ...blocked.map(pad)); // at least 4 px of slack around every keep-out rectangle
   for (const sp of opts.taken || []) { const r = Math.hypot(String(sp.text).length * 7 + 6, 17) / 2; blocked.push({ x: sp.x - r, y: sp.y - r, w: 2 * r, h: 2 * r }); }

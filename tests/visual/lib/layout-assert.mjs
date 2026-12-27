@@ -20,6 +20,9 @@ export const MIN_TARGET_PX = 44;
  *  are returned in `allowedTargets` with their measured size, so the exception stays visible in the report. */
 export function collect(opts) {
   const MIN_OVERLAP = 1; // px a box must intrude on another, on both axes, to count
+  // Slack (Josh's standing ruling, 2026-11-19): a layout that fits only by a hair on this machine breaks on a Linux runner whose fonts
+  // are wider, so text must clear other text by SLACK px along the line, and a nowrap text must clear the edge that clips it by SLACK px.
+  const SLACK = 4;
   const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   const INTERACTIVE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=slider], [role=switch], [role=checkbox], [role=menuitem], [tabindex]:not([tabindex="-1"])';
   const rectOf = (r) => ({ x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom });
@@ -83,6 +86,25 @@ export function collect(opts) {
     }
     return k;
   };
+  // The block whose inline flow an HTML text sits in (its nearest ancestor that is not display:inline).
+  const flowBlock = (el) => { let e = el; while (e && e.parentElement && getComputedStyle(e).display === 'inline') e = e.parentElement; return e; };
+  // The slack test for text that cannot rewrap (white-space: nowrap) and sits in a box that clips horizontally: would the box still show the
+  // text if the text were SLACK px wider (a Linux runner's wider font)? A 4 px spacer is put right after the text node, the layout is read,
+  // and the spacer is removed again in the same task (no frame is painted in between). A box that is sized by its text grows with the spacer
+  // and passes; a box that is held to a width by its parent, a max-width or a fixed width does not, and fails.
+  const wouldClip = (it, clipper, ar) => {
+    const cs0 = getComputedStyle(clipper);
+    if (!(cs0.overflowX === 'hidden' || cs0.overflowX === 'clip') || !(it.el instanceof HTMLElement) || !it.node.parentNode) return false;
+    const tcs = getComputedStyle(it.el);
+    if (!(tcs.whiteSpace === 'nowrap' || tcs.whiteSpace === 'pre')) return false;
+    const spacer = document.createElement('span');
+    spacer.style.cssText = `display:inline-block;width:${SLACK}px;height:1px;padding:0;margin:0;border:0`;
+    it.node.parentNode.insertBefore(spacer, it.node.nextSibling);
+    try {
+      const r = spacer.getBoundingClientRect(), c = clipper.getBoundingClientRect();
+      return r.right > c.right + 1 && it.own.r <= c.right + 1; // the text fits now (judged above) but not with SLACK px more
+    } finally { spacer.remove(); }
+  };
   const items = [];
   // interactive elements
   for (const el of root.querySelectorAll(INTERACTIVE)) {
@@ -114,7 +136,7 @@ export function collect(opts) {
   }
   const out = [], allowedTargets = [];
   const desc = (it) => ({ sel: sel(it.el), kind: it.kind, text: it.text, box: [it.own.x, it.own.y, it.own.w, it.own.h].map((v) => Math.round(v * 10) / 10) });
-  const matches = (el, s) => { try { return el.matches(s) || !!el.closest(s); } catch { return false; } };
+  const matches = (el, s) => { try { return s[0] === '=' ? el.matches(s.slice(1)) : el.matches(s) || !!el.closest(s); } catch { return false; } }; // '=sel': that element's own box, not what stands inside it
   const allowed = (a, b) => (opts.allowOverlap || []).some(([p, q]) => (matches(a.el, p) && matches(b.el, q)) || (matches(a.el, q) && matches(b.el, p)));
 
   // 1 overlap, over the items that are on screen
@@ -123,7 +145,13 @@ export function collect(opts) {
     const a = shown[i], b = shown[j];
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue; // one contains the other in the DOM
     const w = Math.min(a.vis.r, b.vis.r) - Math.max(a.vis.x, b.vis.x), h = Math.min(a.vis.b, b.vis.b) - Math.max(a.vis.y, b.vis.y);
-    if (w > MIN_OVERLAP && h > MIN_OVERLAP && !allowed(a, b)) out.push({ assertion: 1, name: 'overlap', a: desc(a), b: desc(b), detail: `overlap ${Math.round(w)} x ${Math.round(h)} px` });
+    if (w > MIN_OVERLAP && h > MIN_OVERLAP && !allowed(a, b)) { out.push({ assertion: 1, name: 'overlap', a: desc(a), b: desc(b), detail: `overlap ${Math.round(w)} x ${Math.round(h)} px` }); continue; }
+    // text against text on the same line: the gap between the two boxes must be at least SLACK px. Words flowing in one HTML block wrap
+    // instead of colliding, so inline neighbours in the same block are not pairs; SVG labels and separately placed boxes are.
+    if (a.kind === 'text' && b.kind === 'text' && h > Math.max(MIN_OVERLAP, 0.5 * Math.min(a.vis.h, b.vis.h)) && w > -SLACK && !allowed(a, b)) { // the same line: more than half of the shorter box's height is shared
+      if (a.el instanceof HTMLElement && b.el instanceof HTMLElement && flowBlock(a.el) === flowBlock(b.el)) continue;
+      out.push({ assertion: 1, name: 'overlap', a: desc(a), b: desc(b), detail: w > 0 ? `overlap ${Math.round(w)} x ${Math.round(h)} px` : `${Math.round(Math.max(0, -w) * 10) / 10} px apart on the line, needs ${SLACK}` });
+    }
   }
   // 2 horizontal overflow of an element's own box
   const scrollerOk = (el) => (opts.scrollers || []).some((s) => matches(el, s));
@@ -156,7 +184,7 @@ export function collect(opts) {
       const ar = a.getBoundingClientRect();
       if (!ar.width || !ar.height) continue;
       const ellipsis = cs.textOverflow === 'ellipsis' || getComputedStyle(it.el).textOverflow === 'ellipsis';
-      const sx = !scrollsX && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && !ellipsis && (it.own.x < ar.left - 1 || it.own.r > ar.right + 1);
+      const sx = !scrollsX && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && !ellipsis && (it.own.x < ar.left - 1 || it.own.r > ar.right + 1) || (!scrollsX && !ellipsis && wouldClip(it, a, ar));
       const sy = !scrollsY && (cs.overflowY === 'hidden' || cs.overflowY === 'clip') && (it.own.y < ar.top - 1 || it.own.b > ar.bottom + 1);
       // text that is wholly outside the viewport is simply off screen, not clipped
       const onScreen = it.own.r > 0 && it.own.x < vw && it.own.b > 0 && it.own.y < vh;

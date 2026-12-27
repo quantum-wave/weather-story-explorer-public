@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-3",
+ "file": "tests/visual/lib/coverage.mjs",
+ "find": "return c.full > 0 && c.w >= 4 && c.h >= 4 && c.area >= c.full * 0.5;",
+ "replace": "return true;",
+ "checks": [
+  "unit:tests/visual/lib/probe.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 probe: a card, note, toast or trip that is off screen (below the fold, in a clipped box, under the viewport) is credited as shown, so the completeness gate can pass on states nobody sees. Killed by the probe's off-screen known-positives."
+}

@@ -96,19 +96,27 @@ export function mountReadout(app) {
 
   /** Put the card beside the point, inside the stage and clear of the legend and the map tools where it can. */
   function place() {
-    const sr = stage.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
+    const box = stage.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
+    // on a phone the stage runs on under the timeline and the sheet: the card's room ends where they begin
+    const over = ['#timeline', '#home'].map((q) => document.querySelector(q)?.getBoundingClientRect()).filter((r) => r && r.height > 0 && r.left < box.right - 1 && r.right > box.left + 1 && r.top > box.top + 1 && r.top < box.bottom);
+    const sr = { left: box.left, top: box.top, width: box.width, height: Math.min(box.bottom, ...over.map((r) => r.top)) - box.top };
     const px = cr.left - sr.left + at.x, py = cr.top - sr.top + at.y;
     dot.style.transform = `translate(${px}px, ${py}px)`;
     dot.hidden = false;
     card.hidden = false;
     const w = card.offsetWidth, hh = card.offsetHeight, pad = 8;
-    const avoid = ['#map-legend', '#map-tools .seg', '#map-tools .tools-end', '#layers-panel:not([hidden])', '#brief-pill:not([hidden])'].flatMap((q) => [...stage.querySelectorAll(q)]).map((e) => { const r = e.getBoundingClientRect(); return { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0);
+    const avoid = ['#map-legend', '#map-tools .seg', '#map-tools .tools-end', '#layers-panel:not([hidden])', '#brief-pill:not([hidden])'].flatMap((q) => [...stage.querySelectorAll(q)]).filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0);
     // the ridge and trough plates drawn on the canvas are obstacles too: a pinned card never half-covers one (4 px of slack)
     const plates = annotate.shown.map((q) => ({ x: cr.left - sr.left + q.x - q.w / 2, y: cr.top - sr.top + q.y - q.h / 2, w: q.w, h: q.h }));
     const offs = [14, 40, 70].flatMap((gx) => [14, 40, 70].map((gy) => [gx, gy])).sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
     // every candidate sits at least 14 px above or below the point; one pushed past a stage edge is slid back in (a phone is narrower than the card is wide)
     const lim = (c) => [Math.max(pad, Math.min(sr.width - w - pad, c[0])), Math.max(pad, Math.min(sr.height - hh - pad, c[1]))];
-    const cands = offs.flatMap(([gx, gy]) => [[px + gx, py - gy - hh], [px - gx - w, py - gy - hh], [px + gx, py + gy], [px - gx - w, py + gy], [px - w / 2, py - gy - hh], [px - w / 2, py + gy]]).map(lim);
+    const raw = offs.flatMap(([gx, gy]) => [[px + gx, py - gy - hh], [px - gx - w, py - gy - hh], [px + gx, py + gy], [px - gx - w, py + gy], [px - w / 2, py - gy - hh], [px - w / 2, py + gy]]);
+    // the legend rides the stage's bottom edge: each spot slid back inside the stage is also tried stopping 5 px above it (the clearance rule is 4), after the plain spots
+    const floorY = Math.min(sr.height - pad, ...avoid.filter((r) => r.y > sr.height * 0.5 && r.h < sr.height * 0.4).map((r) => r.y - 5));
+    const cands = [...raw.map(lim), ...raw.map((c) => [Math.max(pad, Math.min(sr.width - w - pad, c[0])), Math.max(pad, Math.min(floorY - hh, c[1]))])];
+    // last, every 8 px of height at either side: the open map above the phone's resting sheet leaves few spots clear of both the legend and a plate
+    for (let y = pad; y + hh <= floorY; y += 8) if (y + hh <= py - 14 || y >= py + 14) for (const x of [pad, Math.max(pad, sr.width - w - pad)]) cands.push([x, y]);
     const fits = ([x, y]) => x >= pad && y >= pad && x + w <= sr.width - pad && y + hh <= sr.height - pad;
     const hitsAny = (list, [x, y]) => list.some((r) => x < r.x + r.w + 4 && x + w > r.x - 4 && y < r.y + r.h + 4 && y + hh > r.y - 4);
     const clear = (c) => !hitsAny(avoid, c), clearOfPlates = (c) => !hitsAny(plates, c);

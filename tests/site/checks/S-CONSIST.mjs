@@ -140,7 +140,7 @@ export async function run({ page, baseUrl, assert, fixture }) {
       if (cell?.dataset.rgb) for (let v = -60; v <= 60; v += 0.5) { const c = pal.bandRGBA('z500a', v, ground); if (c[3] && c.slice(0, 3).join(',') === cell.dataset.rgb && (trackDam === null || Math.abs(v) < Math.abs(trackDam))) trackDam = v; }
       const sa = __wse.renderer.sampleAt(${lon}, ${lat});
       const line = S.dayLine('Seattle', 'day 9', cls, { sample: !!__wse.store.get().sample });
-      const strip = document.querySelectorAll('.strip-day')[8]?.getAttribute('aria-label') || '';
+      const strip = [...document.querySelectorAll('.strip-day')].map((e) => e.getAttribute('aria-label') || '').filter((s) => s.startsWith('Seattle'))[8] || ''; // the place's own day buttons, when the panel shows any
       return { t, storeT: __wse.store.get().t, pattern: cls.pattern, anomDam: cls.anomDam, line, strip, trackState: cell?.dataset.state, trackDam, mapDam: sa.values.z500a / 10, mapSignal: sa.signal };
     })()`);
     const sgn = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);

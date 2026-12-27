@@ -30,9 +30,9 @@ function frame(man, fid, dom, step) {
   return out;
 }
 
-/** A regional grid (not global) of `nx` x `ny` 1 degree cells with a value function (hPa) in Pa. */
+/** A regional grid (not global) of `nx` x `ny` 1 degree cells over the open North Pacific, with a value function (hPa) in Pa. */
 const grid = (nx, ny, fn) => {
-  const dom = { lon0: 200, lat0: 60, dlon: 1, dlat: -1, nx, ny }, v = new Float64Array(nx * ny);
+  const dom = { lon0: 180, lat0: 60, dlon: 1, dlat: -1, nx, ny }, v = new Float64Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = fn(i, j) * 100;
   return { dom, v };
 };
@@ -244,16 +244,32 @@ test('pressureCentres: two centres of a kind closer than 1500 km leave only the 
   assert.deepEqual(pressureCentres(Q.v, Q.dom, rules).map((x) => x.kind).sort(), ['H', 'L']);
 });
 
-test('pressureCentres: nearer the equator than 15 degrees is not a pressure system', async () => {
+test('pressureCentres: within 20 degrees of the equator is not a pressure system (D10)', async () => {
   const { pressureCentres } = await load('lenses/surface.js');
-  const mk = (lat0) => { const g = grid(61, 41, bowl(1016, 14, 12, 30, 20)); return { v: g.v, dom: { ...g.dom, lat0 }, }; };
-  assert.equal(pressureCentres(mk(60).v, mk(60).dom).length, 1, 'premise: the same bowl at 40N is marked');
-  assert.deepEqual(pressureCentres(mk(25).v, mk(25).dom), [], 'at 5N it is not');
-  assert.equal(pressureCentres(mk(25).v, mk(25).dom, { minLat: 0 }).length, 1, 'premise: only the latitude rule rejected it');
+  const at = (lat) => { const g = grid(61, 41, bowl(1016, 14, 12, 30, 20)); return { v: g.v, dom: { ...g.dom, lat0: lat + 20 } }; };
+  const n = (lat, o) => pressureCentres(at(lat).v, at(lat).dom, o).length;
+  assert.equal(n(40), 1, 'premise: the same bowl at 40N is marked');
+  for (const lat of [5, 16, 19, -19]) assert.equal(n(lat), 0, `at ${lat} it is not`);
+  assert.equal(n(20), 1, 'at 20N it is'); assert.equal(n(-21), 1, 'at 21S it is');
+  assert.equal(n(16, { minLat: 0 }), 1, 'premise: only the latitude rule rejected it');
+});
+
+test('pressureCentres: no letter over high ground, where sea-level pressure is reduced over terrain (D10)', async () => {
+  const { pressureCentres } = await load('lenses/surface.js'), { isHighGround } = await load('lenses/highground.js');
+  // places by their known elevation: the Great Basin, Tibet, the Altiplano, Greenland's dome and the East Antarctic plateau are high; oceans and lowlands are not
+  for (const [name, lon, lat] of [['Great Basin', -116, 40], ['Tibet', 88, 33], ['Altiplano', -68, -19], ['Greenland dome', -40, 73], ['Vostok', 106.8, -78.5], ['South Pole', 0, -90], ['Great Basin, as 0 to 360', 244, 40]]) assert.equal(isHighGround(lon, lat), true, name);
+  for (const [name, lon, lat] of [['San Francisco', -122.4, 37.8], ['North Pacific', -150, 45], ['Iceland low', -30, 62], ['Chicago', -87.6, 41.9], ['Moscow', 37.6, 55.7], ['Ross Sea', -175, -74], ['North Pole', 0, 90], ['the date line', 180, 40]]) assert.equal(isHighGround(lon, lat), false, name);
+  assert.equal(isHighGround(NaN, 40), false);
+  // the same bowl over the Great Basin and over the ocean: only the ground decides
+  const over = (lon) => { const g = grid(61, 41, bowl(1016, 14, 12, 30, 20)); return { v: g.v, dom: { ...g.dom, lon0: lon - 30 } }; };
+  const basin = over(-116), sea = over(-150);
+  assert.equal(pressureCentres(sea.v, sea.dom).length, 1, 'premise: marked over the ocean');
+  assert.deepEqual(pressureCentres(basin.v, basin.dom), [], 'not marked over the Great Basin');
+  assert.equal(pressureCentres(basin.v, basin.dom, { highGround: () => false }).length, 1, 'premise: only the terrain rule rejected it');
 });
 
 test('recorded ECMWF run: a handful of systems, every one a real extremum at least 4 hPa deep, 1500 km from the next of its kind', async () => {
-  const { pressureCentres, CENTRE_RULES } = await load('lenses/surface.js');
+  const { pressureCentres, CENTRE_RULES } = await load('lenses/surface.js'), { isHighGround } = await load('lenses/highground.js');
   const rx = path.join(root, 'tests/site/fixtures/recorded'), man = JSON.parse(fs.readFileSync(path.join(rx, 'manifest.json'), 'utf8'));
   const g = man.domains.g1, f = man.fields.msl;
   const get = (step) => {
@@ -274,6 +290,7 @@ test('recorded ECMWF run: a handful of systems, every one a real extremum at lea
       const at = (i, j) => v[j * g.nx + ((i % (g.nx - 1)) + g.nx - 1) % (g.nx - 1)], s = c.kind === 'L' ? 1 : -1;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (di || dj) assert.ok(s * at(c.i + di, c.j + dj) >= s * v[c.j * g.nx + c.i], `${step} h: ${c.kind}${Math.round(c.value / 100)} at ${c.lon}, ${c.lat} is a local extremum`);
       assert.ok(Math.abs(c.lat) >= CENTRE_RULES.minLat, 'not in the tropics');
+      assert.equal(isHighGround(c.lon, c.lat), false, `${step} h: ${c.kind} at ${c.lon}, ${c.lat} is not over high ground`);
       assert.ok(c.depth >= 4 && c.areaKm2 >= CENTRE_RULES.minAreaKm2, `${c.kind}${Math.round(c.value / 100)}: depth ${c.depth} hPa, area ${c.areaKm2} km2`);
     }
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
@@ -285,12 +302,12 @@ test('recorded ECMWF run: a handful of systems, every one a real extremum at lea
 test('Storms lens: the H and L on screen do not depend on what else is loaded (a masked t850a arriving later changes nothing)', async () => {
   // The lens' marks must be a function of the run, the time and the view only. Another lens (Air mass) or the story may load
   // t850a, which the pipeline masks below ground (pipeline/reduce.py apply_mask); the Storms lens never asks for it. Here the
-  // recorded run is served as built, except that t850a is masked over the Mongolian plateau (85-115E, 40-56N), where the
-  // run's 1040+ hPa Siberian high sits. The H and L laid out before and after t850a lands must be the same.
+  // recorded run is served as built, except that t850a is masked over the northern Plains (115-87W, 40-56N), where the
+  // run's 1004 hPa low sits (not high ground, so the lens letters it). The H and L laid out before and after t850a lands must be the same.
   const data = await load('data/index.js'), { store } = await load('state.js'), { lens } = await load('lenses/index.js');
   const { lastDrawn } = await load('lenses/surface.js'), S = lens('s');
   const rx = path.join(root, 'tests/site/fixtures/recorded'), man = JSON.parse(fs.readFileSync(path.join(rx, 'manifest.json'), 'utf8'));
-  const g = man.domains.g1, n = g.nx * g.ny, inBox = (i, j) => { const lon = g.lon0 + i * g.dlon, lat = g.lat0 + j * g.dlat; return lon >= 85 && lon <= 115 && lat >= 40 && lat <= 56; };
+  const g = man.domains.g1, n = g.nx * g.ny, inBox = (i, j) => { const lon = g.lon0 + i * g.dlon, lat = g.lat0 + j * g.dlat; return lon >= -115 && lon <= -87 && lat >= 40 && lat <= 56; };
   const masked = (buf, nFrames) => { // dx-shuffle Int16 frames, re-encoded with NODATA in the box
     const raw = zlib.gunzipSync(buf), out = Buffer.alloc(raw.length);
     for (let f = 0; f < nFrames; f++) {
@@ -323,7 +340,7 @@ test('Storms lens: the H and L on screen do not depend on what else is loaded (a
     const marks = () => { S.labelBoxes(ctx, mv, tk, { s }); return lastDrawn().map((m) => `${m.kind}${Math.round(m.value / 100)}@${m.lon},${m.lat}`).sort(); };
     await data.ensure('msl', 'g1', 0);
     const before = marks();
-    assert.ok(before.some((k) => /^H10[34]\d@(8[5-9]|9\d|1[01]\d),(4\d|5[0-6])$/.test(k)), `premise: an H of 1030+ hPa inside the masked box (${before.join(' ')})`);
+    assert.ok(before.some((k) => /^L100\d@-(8[7-9]|9\d|10\d|11[0-5]),(4\d|5[0-6])$/.test(k)), `premise: an L inside the masked box (${before.join(' ')})`);
     await data.ensure('t850a', 'g1', 0);
     const t = data.fieldAt('t850a', 'g1', 0);
     for (let k = 0; k < n; k++) if (Number.isNaN(t[k])) maskedCells++;

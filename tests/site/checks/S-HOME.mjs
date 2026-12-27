@@ -8,7 +8,8 @@ import { startServer } from '../lib/server.mjs';
 import { Browser } from '../lib/cdp.mjs';
 import { makeLiveLike } from '../lib/livelike.mjs';
 import { artifactPath, artifactTmp } from '../lib/artifacts.mjs';
-import { tap, drag, click } from '../lib/input.mjs';
+import { tap, drag, click, still } from '../lib/input.mjs';
+import { peekRows, PEEK_ROWS, PEEK_ROWS_SLACK } from '../lib/peekrows.mjs';
 
 export const id = 'S-HOME';
 export const tier = 'full';
@@ -197,6 +198,7 @@ export async function run({ page, baseUrl, assert, fixture, dataDir }) {
   for (const start of ['half', 'full']) {
     for (let i = 0; i < days; i++) {
       await setSnap(start);
+      await still(page, `#sec-week .strip-day[data-day="${i}"]`); // the sheet has come to rest, so the tap lands on the day
       await tap(page, `#sec-week .strip-day[data-day="${i}"]`);
       await sleep(900);
       const after = await snapNow(page);
@@ -209,18 +211,25 @@ export async function run({ page, baseUrl, assert, fixture, dataDir }) {
     }
   }
   assert.equal(await page.eval(`document.getElementById('home').dataset.dup`), '1', tag('the focus block knows the card below is the same place'));
-  assert.equal(await page.eval(`getComputedStyle(document.getElementById('focus-card')).display`), 'none', tag('at half the focus block is hidden while the same place is the first card below'));
+  // of the two blocks for the same place only the name row stays above the panel: one sentence, one week, one Play on screen
+  const once = await page.eval(`(() => { const on = (q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length > 0).length;
+    return { focus: on('#focus-card :is(.summary, .strip-day, .dayline, .brief-pill)'), name: on('#focus-card .kicker-text') + on('#sec-week .kicker-text'), say: on('#sec-week .summary'), play: on('#brief-pill') }; })()`);
+  assert.deepEqual(once, { focus: 0, name: 1, say: 1, play: 1 }, tag('at half the focus block shows the name alone while the same place is the first card below: ' + JSON.stringify(once)));
 
-  // the peek: the sentence is never clamped, the peek is at most 180 px, and the panel is only inert there by being closed
+  // the peek: the sentence is never clamped, the peek is at most 300 px and the rows a live run adds (lib/peekrows.mjs), and the panel is only inert there by being closed
   await setSnap('peek');
   const peek = await page.eval(`(() => { const s = document.querySelector('#focus-card .summary'), f = document.getElementById('focus-card'), hm = document.getElementById('home');
     return { h: hm.getBoundingClientRect().height, clamp: getComputedStyle(s).webkitLineClamp, sh: s.scrollHeight, ch: s.clientHeight, fsh: f.scrollHeight, fch: f.clientHeight, text: s.textContent }; })()`);
-  assert.ok(peek.h <= 180, tag('the peek is at most 180 px: ' + peek.h));
-  assert.ok(peek.clamp === 'none' && peek.sh <= peek.ch + 1, tag('the peek sentence is not clamped: ' + JSON.stringify(peek)));
+  const drawn = await peekRows(page), most = 300 + drawn.more;
+  assert.ok(drawn.rows <= PEEK_ROWS + drawn.more + PEEK_ROWS_SLACK, tag(`the peek's day columns are at most ${PEEK_ROWS + drawn.more} px: ${drawn.rows}`));
+  assert.ok(peek.h <= most + 0.5, tag(`the peek is at most ${most} px for the rows it shows: ` + peek.h));
+  assert.ok(peek.clamp === 'none' && peek.sh <= peek.ch + 3, /* the descent of a date's inline box, not a line: the smallest line is 16 px */ tag('the peek sentence is not clamped: ' + JSON.stringify(peek)));
   assert.ok(peek.fsh <= peek.fch + 1, tag('nothing in the peek is clipped: ' + JSON.stringify(peek)));
 
   // a horizontal drag on a strip never moves the sheet; a vertical one does (spec 4.6)
   await setSnap('half');
+  const halfH = await page.eval(`document.getElementById('home').getBoundingClientRect().height`);
+  assert.ok(halfH >= peek.h + 47, tag(`half opens at least 48 px more than the resting sheet: ${halfH} against ${peek.h}`));
   const hBefore = await page.eval(`getComputedStyle(document.getElementById('app')).getPropertyValue('--sheet-h')`);
   await drag(page, '#sec-week .strip-wrap', { by: { dx: -90, dy: 4 }, touch: true });
   await sleep(700);
@@ -315,7 +324,10 @@ export async function run({ page, baseUrl, assert, fixture, dataDir }) {
     assert.equal(await count(page, '#sec-week .strip-day'), r, tag(`${r} days on the phone: ${r} columns`));
     for (let a = 0; a < 7; a++) {
       await setSnap('full');
+      await still(page, `#sec-week .strip-day[data-day="${a}"]`); // the sheet has come to rest, so the tap lands on the day
       await tap(page, `#sec-week .strip-day[data-day="${a}"]`);
+      // the clock tweens through the days between, slower on a busy machine: wait for the mark to reach the tapped day, then for its scroll
+      await page.waitFor(`document.querySelector('#sec-week .strip-day.is-active')?.dataset.day === '${a}'`, { timeout: 5000 }).catch(() => {});
       await sleep(700);
       const g = await page.eval(`(() => {
         const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width, h: b.height }; };

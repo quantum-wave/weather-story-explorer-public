@@ -129,7 +129,8 @@ async function stepThrough(page, assert, tag, vp, fixtureLive) {
   await open(page, { rate: 0.01 });
   const script = await page.eval(`__wse.ui.brief.script().beats.map((b) => ({ id: b.id, chapter: b.chapter, view: b.view, lens: b.lens, t0: b.t0, t1: b.t1, hook: b.hook || null,
     place: b.place ? { lat: b.place.lat, lon: b.place.lon, kind: b.place.kind } : null, strip: !!b.strip, camera: b.camera || null, lines: b.lines, title: b.title }))`);
-  const heights = new Set();
+  const heights = [], pads = new Set();
+  const LIM = vp.phone ? 296 : 236; // px: the tallest card the design allows; the words step down in size to stay within it
   let stripRepainted = false;
   for (let i = 0; i < script.length; i++) {
     const b = script[i];
@@ -144,10 +145,14 @@ async function stepThrough(page, assert, tag, vp, fixtureLive) {
       return { view: s.view, lens: s.lens, t: s.t, playing: !!s.playing, doubt: !!(s.overlays || {}).doubt, date: (card.querySelector('.brief-date') || {}).textContent || '',
         h: cr.height, cardTop: cr.top, cardBox: { l: cr.left, t: cr.top, r: cr.right, b: cr.bottom }, cv: { l: cv.left, t: cv.top, r: cv.right, b: cv.bottom }, tlH: tl.height,
         legend: lr && lr.width ? { l: lr.left, t: lr.top, r: lr.right, b: lr.bottom } : null, legendTitle: (document.querySelector('.mlg-title') || {}).textContent || '',
-        pt, pads, vt: __wse.data.validTime(s.t).getTime(), strip: !!card.querySelector('.brief-strip svg'), stripH: +((card.querySelector('.brief-strip svg') || { getAttribute: () => 0 }).getAttribute('height') || 0), stripSel: !!card.querySelector('.brief-strip svg .strip-sel'),
+        pt, pads, gap: lr && lr.width ? cr.top - lr.bottom : null, dateShown: (() => { const e = card.querySelector('.brief-date'); return !!e && e.getClientRects().length > 0; })(), tlText: document.getElementById('timeline').innerText,
+        label: (() => { const e = card.querySelector('.brief-label'); return e && e.getClientRects().length ? e.textContent : ''; })(),
+        chip: (() => { const e = document.getElementById('expanded-sample'); if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { text: e.textContent, l: r.left, t: r.top, r: r.right, b: r.bottom, whole: e.scrollWidth <= e.clientWidth + 1, op: getComputedStyle(e).opacity }; })(),
+        vt: __wse.data.validTime(s.t).getTime(), strip: !!card.querySelector('.brief-strip svg'), stripH: +((card.querySelector('.brief-strip svg') || { getAttribute: () => 0 }).getAttribute('height') || 0), stripSel: !!card.querySelector('.brief-strip svg .strip-sel'),
         stampPhrase: (card.querySelector('.brief-stamp') || {}).textContent || '', text: card.textContent }; })()`);
     const at = `${tag} beat ${b.id}`;
-    heights.add(Math.round(m.h));
+    heights.push(m.h); pads.add(JSON.stringify(m.pads));
+    assert.ok(m.h <= LIM, `${at}: the card (${m.h.toFixed(1)} px) is at most ${LIM} px tall`);
     assert.equal(m.view, b.view, `${at}: store.view equals the beat's`);
     assert.equal(m.lens, b.lens, `${at}: store.lens equals the beat's`);
     const want = b.hook === 'rewind' || b.t0 !== b.t1 ? b.t0 : b.t0;
@@ -158,15 +163,22 @@ async function stepThrough(page, assert, tag, vp, fixtureLive) {
     if (!['title', 'end'].includes(b.chapter)) {
       const d = new Date(m.vt), wd = d.toLocaleDateString('en-US', { weekday: 'short' }), mon = d.toLocaleDateString('en-US', { month: 'short' });
       assert.ok(m.date.includes(wd) && m.date.includes(mon) && m.date.includes(String(d.getDate())), `${at}: .brief-date "${m.date}" shows the valid date of store.t (${wd} ${d.getDate()} ${mon})`);
+      // the phone card leaves the date to the timeline it stands on (and to the stamp over the map)
+      assert.ok(vp.phone ? m.tlText.includes(wd) && m.tlText.includes(String(d.getDate())) && m.tlText.includes(mon) : m.dateShown, `${at}: that date is on screen (${vp.phone ? m.tlText.slice(0, 60) : 'on the card'})`);
     }
     assert.ok(!hits(m.legend, m.cardBox, 0), `${at}: the legend and the card do not intersect`);
+    if (vp.phone) assert.ok(m.gap !== null && Math.abs(m.gap - 8) <= 1, `${at}: the legend rides 8 px above the card (${m.gap})`);
+    if (!fixtureLive) {
+      // not live: every beat says so, on the card or on a chip that is on screen, whole and clear of the card and the legend
+      const chip = m.chip && m.chip.whole && +m.chip.op > 0.9 && m.chip.t >= 0 && m.chip.l >= 0 && m.chip.r <= vp.w && !hits(m.chip, m.cardBox) && !hits(m.chip, m.legend) ? m.chip.text : '';
+      assert.ok(/not live/.test(m.label) || /not live/.test(chip), `${at}: the data label is on screen (card "${m.label}", chip ${JSON.stringify(m.chip)})`);
+    }
     if (b.place && b.camera) {
       assert.ok(m.pt && m.pt.x >= m.cv.l && m.pt.x <= m.cv.r && m.pt.y >= m.cv.t && m.pt.y <= m.cv.b, `${at}: the place is inside the canvas (${JSON.stringify(m.pt)})`);
-      assert.ok(m.pt.y < m.cardTop, `${at}: the place (${m.pt && m.pt.y}) is above the card's top edge (${m.cardTop})`);
+      assert.ok(m.pt.y < Math.min(m.cardTop, vp.phone && m.legend ? m.legend.t : Infinity), `${at}: the place (${m.pt && m.pt.y}) is above the card's top edge (${m.cardTop}) and the legend that rides on it`);
     }
-    assert.ok(m.pads && Math.abs(m.pads.bottom - Math.round(m.h + m.tlH)) <= 1, `${at}: renderer bottom padding ${m.pads && m.pads.bottom} equals card height + timeline (${m.h} + ${m.tlH})`);
     if (vp.phone) assert.ok(m.cardTop >= 0.5 * vp.h - 0.5, `${at}: the chart above the card is at least half the viewport (card top ${m.cardTop})`);
-    else assert.ok((m.cardBox.r - m.cardBox.l) * (m.cardBox.b - m.cardBox.t) <= 0.12 * (m.cv.r - m.cv.l) * (m.cv.b - m.cv.t) + 1, `${at}: the card covers at most 12% of the stage`);
+    else assert.ok((m.cardBox.r - m.cardBox.l) * (m.cardBox.b - m.cardBox.t) <= 0.14 * (m.cv.r - m.cv.l) * (m.cv.b - m.cv.t) + 1, `${at}: the card covers at most 14% of the stage (752 x 236 of 1440 x 900 is 13.7%)`);
     if (b.strip) assert.ok(m.strip, `${at}: a home beat shows the compact strip`);
     if (b.strip) assert.ok(m.stripSel, `${at}: the strip marks the active day`);
     if (b.strip) assert.ok(m.stripH > 0 && m.stripH <= 60, `${at}: the strip is the compact form (${m.stripH} px tall)`);
@@ -184,8 +196,52 @@ async function stepThrough(page, assert, tag, vp, fixtureLive) {
     }
     if (!fixtureLive && !['title', 'end'].includes(b.chapter)) assert.ok(!/confident|fairly sure|timing uncertain/i.test(m.stampPhrase), `${at}: no confidence word on data that is not live`);
   }
-  assert.equal(heights.size, 1, `${tag}: the card keeps one height on every beat (${[...heights]})`);
+  // a card is as tall as its words, and the map keeps the room of the tallest from the first beat to the last: the timeline, that card,
+  // and on the phone the legend's row (38 px and 8 of air), on the desktop the 12 px under the card
+  assert.ok(new Set(heights.map(Math.round)).size > 1, `${tag}: each card is as tall as its own words (${heights.map(Math.round)})`);
+  assert.equal(pads.size, 1, `${tag}: the map's room never changes while the briefing plays (${[...pads]})`);
+  const pad = JSON.parse([...pads][0]), tlH = await page.eval(`document.getElementById('timeline').getBoundingClientRect().height`);
+  assert.ok(Math.abs(pad.bottom - (Math.max(...heights) + tlH + (vp.phone ? 46 : 12))) <= 2, `${tag}: renderer bottom padding ${pad.bottom} is the tallest card (${Math.max(...heights)}) + timeline (${tlH}) + ${vp.phone ? 46 : 12}`);
   return script;
+}
+
+/** Where the panel does not show the button, the map does: expanded, the panel folded away (desktop), and another place focused with the
+ *  panel's button out of sight. There is one button, in one place at a time, and it always starts the briefing. */
+async function placement(page, assert, tag, vp) {
+  const where = () => page.eval(`(() => { const all = document.querySelectorAll('#brief-pill, .brief-pill'), p = all[0], r = p.getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), box = (e) => { const q = e.getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom }; };
+    const others = ['#view-switch', '#map-tools button', '.mlg', '#map-status', '.wse-sample-chip', '#timeline', '#btn-reset'].flatMap((q) => [...document.querySelectorAll(q)]).filter((e) => !e.hidden && e.getClientRects().length).map(box);
+    return { n: all.length, map: p.parentElement.id === 'stage', shown: r.width > 0 && !p.hidden && getComputedStyle(p).visibility !== 'hidden', hit: !!hit && p.contains(hit), box: box(p), h: r.height, within: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, others, text: p.textContent }; })()`);
+  const text = await pillText(page);
+  const onMap = async (why) => {
+    await page.waitFor(`document.getElementById('brief-pill').parentElement.id === 'stage'`, { timeout: 5000 }).catch(() => { throw new Error(`${tag}: ${why}: the button did not come to the map`); }); await sleep(700);
+    const w = await where();
+    assert.ok(w.n === 1 && w.map && w.shown && w.hit && w.within, `${tag}: ${why}: the one button stands on the map, on top (${JSON.stringify({ ...w, others: undefined })})`);
+    for (const o of w.others) assert.ok(!hits(w.box, o, 4), `${tag}: ${why}: it overlaps nothing (${JSON.stringify(o)} vs ${JSON.stringify(w.box)})`);
+    assert.ok(w.h >= (vp.phone ? 44 : 32) - 0.5, `${tag}: ${why}: tall enough to press (${w.h})`);
+    return w;
+  };
+  const back = async (why) => { await page.waitFor(`!!document.getElementById('brief-pill').closest('.play-slot')`, { timeout: 5000 }); assert.equal((await where()).n, 1, `${tag}: ${why}: still one button`); await sleep(500); };
+  await page.eval(`__wse.store.set({ expanded: true })`);
+  assert.equal((await onMap('expanded')).text, text, `${tag}: expanded: the same words`);
+  await open(page, { rate: 0.01 }); await inp.key(page, null, 'Escape'); await closed(page);
+  await page.eval(`__wse.store.set({ expanded: false })`); await back('no longer expanded');
+  if (!vp.phone) {
+    await page.eval(`document.getElementById('btn-fold').click()`); await onMap('the panel folded away');
+    await page.eval(`document.getElementById('btn-fold').click()`); await back('the panel is back');
+  }
+  // another place focused: the panel's own button while it is in sight, the map's when it is not
+  await page.eval(`(() => { const p = __wse.pins.all().find((x) => x.name === 'Maya'); __wse.store.set({ focus: __wse.pins.focusOf(p.id) }); })()`);
+  await page.waitFor(`/^Play briefing for Portland/.test(document.getElementById('brief-pill').textContent)`, { timeout: 15000 }); await sleep(700);
+  let w = await where();
+  assert.ok(w.n === 1 && w.shown && w.hit, `${tag}: another place focused: the button is on screen (${JSON.stringify({ ...w, others: undefined })})`);
+  if (vp.phone) { await page.eval(`__wse.store.set({ sheet: 'full' })`); await sleep(700); }
+  await page.eval(`(() => { const b = document.getElementById('home-body'); b.scrollTop = b.scrollHeight; })()`); await sleep(700);
+  if (!vp.phone) await onMap('another place focused, the panel scrolled away');
+  if (vp.phone) await page.eval(`__wse.store.set({ sheet: 'peek' })`);
+  await page.eval(`(() => { document.getElementById('home-body').scrollTop = 0; __wse.store.set({ focus: { ...__wse.pins.home(), kind: 'home', label: __wse.pins.home().name } }); })()`);
+  await page.waitFor(`document.getElementById('brief-pill').textContent === ${JSON.stringify(text)}`, { timeout: 15000 });
+  await back('home again');
 }
 
 async function chartGestures(page, assert, tag, vp) {
@@ -370,14 +426,18 @@ export async function run({ page, baseUrl, assert, fixture, dataDir }) {
     const live0 = await page.eval('!__wse.data.getManifest().sample');
     assert.equal(live0, false, T('the fixture is not live'));
     assert.equal(text0, 'Play briefing · recorded forecast', T('pill text on data that is not live: ' + text0));
-    const pill = await page.eval(rectOf('#brief-pill')), stage = await page.eval(rectOf('#stage'));
+    const pill = await page.eval(rectOf('#brief-pill'));
     assert.ok(pill && pill.w > 0, T('the pill is on screen'));
-    assert.ok(pill.l >= stage.l && pill.r <= stage.r && pill.t >= stage.t && pill.b <= stage.b, T('the pill is within the stage'));
+    const slot = await page.eval(`(() => { const p = document.getElementById('brief-pill'), s = p.closest('.play-slot'), h = document.getElementById('home').getBoundingClientRect(), r = p.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), t = document.querySelector('#sec-week .strip-frame').getBoundingClientRect();
+      return { slot: !!s, week: !!p.closest('#sec-week, #focus-card'), inside: r.left >= h.left && r.right <= h.right && r.top >= t.bottom - 1 && r.bottom <= Math.min(h.bottom, innerHeight) + 0.5, hit: !!hit && p.contains(hit) }; })()`);
+    assert.ok(slot.slot && slot.week && slot.inside && slot.hit, T('the pill is in the home panel, under the week, whole and on top: ' + JSON.stringify(slot)));
     assert.ok(pill.h >= (vp.phone ? 44 : 32) - 0.5, T('the pill is tall enough to press: ' + pill.h));
     for (const sel of ['#view-switch', '#map-tools button', '#map-tools .seg', '.mlg', '#map-status', '.wse-sample-chip', '#timeline', '#btn-reset']) {
       const boxes = await page.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => !e.hidden && e.getClientRects().length && (getComputedStyle(e).display !== 'none')).map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0)`);
       for (const b of boxes) assert.ok(!hits({ l: pill.l, t: pill.t, r: pill.r, b: pill.b }, b, SLACK), T(`the pill does not overlap ${sel} (${JSON.stringify(b)} vs ${JSON.stringify(pill)})`));
     }
+    await placement(page, assert, T('placement'), vp);
     // the free run (also proves the click on the pill, the order of beats, the rewind) then the end card
     const before = await page.eval(STATE);
     const { script } = await freeRun(page, assert, T('free run'), { full: fixture === 'synthetic-15d' });

@@ -1,0 +1,12 @@
+{
+ "id": "qa-gate-7",
+ "file": "tests/visual/lib/coverage.mjs",
+ "find": "return { full: true, stops: o.required",
+ "replace": "return { full: false, why: 'forced', stops: o.required",
+ "checks": [
+  "unit:tests/visual/lib/run-gate.test.mjs",
+  "unit:tests/visual/lib/coverage.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 wiring: every run counts as a filtered run, so the gate never holds. Killed by the wiring test and the unit test."
+}

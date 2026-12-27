@@ -1,0 +1,11 @@
+{
+  "id": "shell-6",
+  "file": "site/js/ui/layout.js",
+  "find": "    if (body) body.inert = isPhone() && shown === 'peek';",
+  "replace": "    if (body) body.inert = isPhone() && shown === 'peek'; const fc = document.getElementById('focus-card'); if (fc) fc.inert = isPhone() && shown === 'peek';",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "The resting sheet's own block is inert again, so its day buttons and Play are drawn but cannot be pressed, tabbed to or read. S-SHELL's test of the resting controls must fail."
+}

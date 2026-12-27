@@ -1,0 +1,11 @@
+{
+  "id": "explain-8",
+  "file": "site/js/brief/index.js",
+  "find": "pillBox = m ? {",
+  "replace": "pillBox = m && store.get().expanded ? {",
+  "checks": [
+    "S-EXPLAIN"
+  ],
+  "expect": "killed",
+  "note": "The ridge and trough plates keep clear of Play only while the map is expanded. S-EXPLAIN's view with another place focused, Play on the map beside the open panel, must fail."
+}

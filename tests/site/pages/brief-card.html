@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="/css/tokens.css">
 <style>
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px var(--font-ui); }
-  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; --brief-dock: 68px; background: var(--bg); }
-  #fake-timeline { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: var(--raised); border-top: 1px solid var(--hairline); }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; --brief-dock: 56px; --brief-dock-wide: 68px; background: var(--bg); }
+  #fake-timeline { box-sizing: border-box; position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: var(--raised); border-top: 1px solid var(--hairline); }
   #pill-slot { position: absolute; left: 12px; top: 12px; right: 12px; }
 </style>
 <div id="stage"><div id="pill-slot"></div><div id="fake-timeline"></div></div>
@@ -20,9 +20,10 @@ import { mountPill } from '/js/brief/pill.js';
 
 const LONG = 'Rain moves in from the west late Thursday and clears Friday afternoon, with a cool breeze behind it.'; // 100 chars
 const L110 = 'A wet start to the day with showers heavy at times before lunch, then drier and brighter by the late afternoon.'; // 110
-const strip = (w = 338, h = 32) => `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Seven day strip"><rect x="0" y="8" width="${w}" height="24" fill="currentColor" opacity=".25"/><path d="M0 28 C60 4 120 36 180 14 S300 30 ${w} 10" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+// as story/strip.js draws the card's strip: 40 px of wave, or 48 px with a zone's words in a lane over it, at the width the card shows it
+const strip = (w = 338, noted = false) => { const h = noted ? 48 : 40; return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="strip${noted ? ' strip-noted' : ''}" role="img" aria-label="Seven day strip"><rect x="0" y="${h - 32}" width="${w}" height="24" fill="currentColor" opacity=".25"/><path d="M0 ${h - 12} C60 ${h - 36} 120 ${h - 4} 180 ${h - 26} S300 ${h - 10} ${w} ${h - 30}" fill="none" stroke="currentColor" stroke-width="2"/>${noted ? `<text x="${w - 60}" y="12" font-size="12" fill="currentColor">broad</text>` : ''}</svg>`; };
 const sure = (o) => ({ level: 'high', phrase: 'confident', source: 'spread', signal: 'clear', days: [3, 3], zone: 'hres', caption: 'one high-resolution forecast', ...o });
-const beat = (o) => ({ id: 'b', chapter: 'home', kicker: 'At home', title: 'Home', lines: [], view: 'nh', lens: 'z', camera: null, t0: 0, t1: 0, ms: 5000, place: null, sure: null, strip: false, ...o });
+const beat = (o) => ({ id: 'b', chapter: 'home', kicker: 'At home', label: 'Recorded · 19 Nov · not live', title: 'Home', lines: [], view: 'nh', lens: 'z', camera: null, t0: 0, t1: 0, ms: 5000, place: null, sure: null, strip: false, ...o });
 
 const fixtures = {
   title: beat({ id: 'title', chapter: 'title', kicker: 'Briefing', title: 'Briefing · San Francisco', lines: [] }),
@@ -35,7 +36,11 @@ const fixtures = {
   late: beat({ id: 'trip-1', chapter: 'trip', kicker: 'Your next trip', title: 'Oslo', lines: ['Beyond the detailed days.'],
     sure: sure({ days: [8, 15], level: 'pattern-only', phrase: 'pattern only, not specifics', source: 'lead', zone: 'hres-late', caption: 'one forecast, no ensemble average in this run · pattern only' }) }),
   sure: beat({ id: 'sure', chapter: 'sure', hook: 'forward', kicker: 'How sure is this?', title: 'Where the forecasts agree', lines: ['Pale: the forecasts agree. Darker: they disagree.'],
-    sure: sure({ days: [1, 15], level: 'medium', phrase: 'fairly sure of the timing', zone: 'blend', caption: 'moving to the average of 51 forecasts · broad pattern' }) }),
+    sure: sure({ days: [1, 15], level: 'medium', phrase: 'fairly sure of the timing', zone: 'blend', caption: 'one high-resolution forecast' }),
+    zoneCaptions: [{ from: 0, caption: 'one high-resolution forecast' }, { from: 90, caption: 'moving to the average of 51 forecasts · broad pattern' }, { from: 168, caption: 'one forecast, no ensemble average in this run · pattern only' }] }),
+  since: beat({ id: 'since', chapter: 'since', kicker: 'Since your last briefing', note: 'ECMWF run Tue 17 Nov, 12 am UTC', title: 'Then and now', lines: ['Then: ' + L110.slice(0, 104), 'Now: ' + L110.slice(0, 105)],
+    sure: sure({ days: [1, 7] }) }),
+  live: beat({ id: 'live', chapter: 'home', label: '', title: 'The next three days', lines: ['Rain through Fri 20 Nov under a trough.'], strip: true, sure: sure({ days: [7, 10], zone: 'blend', caption: 'moving to the average of 51 forecasts · broad pattern' }) }),
   rewind: beat({ id: 'picture-rewind', chapter: 'picture', hook: 'rewind', kicker: 'The big picture', title: 'Where it comes from', lines: ['Run it backwards to today. Watch where the blue comes from.'], sure: sure({ days: [1, 7] }) }),
   end: beat({ id: 'end', chapter: 'end', kicker: 'The end', title: 'That’s the briefing.', lines: ['Add a trip or a person and they join the next briefing.', 'Next update usually about 4:10 pm.'] }),
 };
@@ -43,9 +48,10 @@ const scriptNoPeople = { run: 'r', sample: true, dataLabel: 'sample', totalMs: 6
   beats: [fixtures.title, fixtures.hold, fixtures.home, fixtures.rewind, fixtures.sure, fixtures.end] };
 const scriptFull = { ...scriptNoPeople, beats: [fixtures.title, fixtures.hold, fixtures.home, fixtures.trip, fixtures.person, fixtures.sure, fixtures.end] };
 
+const scriptGrouped = { ...scriptNoPeople, beats: [fixtures.title, fixtures.hold, fixtures.rewind, { ...fixtures.live, id: 'l1' }, fixtures.home, { ...fixtures.live, id: 'l2' }, fixtures.trip, fixtures.person, { ...fixtures.person, id: 'p2' }, fixtures.sure, fixtures.end] };
 const calls = [];
 const stage = document.getElementById('stage');
-const B = window.__brief = { fixtures, scripts: { noPeople: scriptNoPeople, full: scriptFull }, calls, card: null, pill: null, strip };
+const B = window.__brief = { fixtures, scripts: { noPeople: scriptNoPeople, full: scriptFull, grouped: scriptGrouped }, calls, card: null, pill: null, strip };
 const cb = (name) => () => { calls.push(name); if (name === 'close' || name === 'stay') B.card && B.card.destroy(), (B.card = null); };
 B.open = () => {
   B.card = mountCard(stage, { onPause: cb('pause'), onResume: cb('resume'), onNext: cb('next'), onPrev: cb('prev'), onClose: cb('close'), onStay: cb('stay'), onReplay: cb('replay'), onAdd: cb('add') });
@@ -54,12 +60,13 @@ B.open = () => {
 B.pill = mountPill(document.getElementById('pill-slot'), { onOpen: () => { calls.push('open'); } });
 B.pill.set({ text: 'Play the briefing', isNew: false, inert: false });
 /** Show fixture `name` of script `which` the way the wiring would. */
-B.show = (name, { which = 'full', state = 'playing', progress = 0.5, withStrip = true, date = 'Thu 4 pm', caption } = {}) => {
+B.show = (name, { which = 'full', state = 'playing', progress = 0.5, withStrip = true, date = 'Thu 4 pm', caption, chip = false, move = false, noted = false } = {}) => {
   const s = B.scripts[which], b = fixtures[name], i = s.beats.indexOf(b);
   B.card.show(b, s, i);
   B.card.setState(state); B.card.setProgress(progress); B.card.setDate(date);
   if (caption) B.card.setZoneCaption(caption);
-  B.card.setStrip(b.strip && withStrip ? strip() : '');
+  B.card.setStrip(b.strip && withStrip ? strip(B.card.stripWidth(), noted) : '');
+  B.card.setChip(chip); B.settled = B.card.settle({ move });
 };
 B.open();
 window.__briefReady = true;

@@ -1,0 +1,11 @@
+{
+ "id": "a11y-1",
+ "file": "tests/site/checks/S-A11Y.mjs",
+ "find": "export const axeGated = (stop) => !UNMERGED_OWNERS.includes(stop.owner);",
+ "replace": "export const axeGated = (stop) => stop.gate === true;",
+ "checks": [
+  "unit:w409.a11y-owners.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W4-09 a11y: axe findings gate only the stops whose layout gate is on, so a stop that is not layout-gated can carry a serious or critical violation unseen (the audit's checks that cannot fail). Killed by the owner-and-gating unit test."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "perf-2",
+  "file": "site/js/render/basemap.js",
+  "find": "pxPerDeg(mv) < LOW_PX_PER_DEG && objOf(geo, MID[kind]) ? MID[kind] : kind",
+  "replace": "pxPerDeg(mv) < LOW_PX_PER_DEG && objOf(geo, MID[kind]) ? `${kind}Low` : kind",
+  "checks": [
+    "unit:tests/perf/basemap-tiers.test.mjs"
+  ],
+  "expect": "killed",
+  "note": "A small view draws the 110 m files again, which lack Hawaii and most small islands. Killed by the tier test (under LOW_PX_PER_DEG a view strokes the thinned 50 m geometry, never the 110 m files)."
+}

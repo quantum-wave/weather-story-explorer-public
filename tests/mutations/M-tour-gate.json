@@ -1,0 +1,11 @@
+{
+ "id": "tour-gate",
+ "file": "tests/visual/lib/tour.mjs",
+ "find": "if (f.gate && fails.length) {",
+ "replace": "if (f.gate && false && fails.length) {",
+ "checks": [
+  "unit:tests/visual/lib/tour.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W1-01 tour runner: a gated stop's layout offender no longer fails the run, so every layout assertion passes vacuously (the audit's 'checks that cannot fail'). Killed by the summarise unit test."
+}

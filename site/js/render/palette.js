@@ -186,6 +186,7 @@ function build(def) {
     for (let i = split; i < n; i++) p.night[i] = highArm[i];
     p.armSplit = split;
   }
+  if (def.nightFirst) p.night[0] = def.nightFirst; // a trace band that is a bright wash on Night is muted to a mid sand, still 3:1 on both grounds
   p.night = Object.freeze(p.night);
   p.nightConstruction = true;
   p.rgb = { paper: p.paper.map(toRGB), night: p.night.map(toRGB) };
@@ -231,7 +232,7 @@ export const PALETTES = Object.freeze({
   tp6: build({
     id: 'tp6', unit: 'mm', toDisplay: (v, u) => (u === 'us' ? v / 25.4 : v), edges: [0.1, 1, 2, 5, 10, 15, 20, 30, 40, 50, 100, 300],
     paper: ['#efdbb7', '#b5f9aa', '#77f472', '#b5eff9', '#77baf9', '#3d96f4', '#1e6ded', '#ffe877', '#ffa000', '#ff0000', '#a32121', '#ff00ff'],
-    neutral: [-Infinity, 0.1], majorEdges: [], construction: false, signed: false, describe: describeTp6,
+    neutral: [-Infinity, 0.1], nightFirst: '#8a7d63', majorEdges: [], construction: false, signed: false, describe: describeTp6,
   }),
   // Atmospheric rivers: CW3E thresholds from 250 kg/m/s (REF-25); the colours are a ColorBrewer-style construction.
   ivt: build({
@@ -342,7 +343,8 @@ const LEGEND = {
   ws250: {
     title: 'Jet stream wind speed',
     subtitle: 'Wind speed at 250 hPa, about 10 km up. Shading starts at 30 m/s; 36 m/s (70 kt) is the usual edge of a jet.',
-    unit: 'm/s', ends: null, lineSample: { label: '36', text: 'line at 36 m/s (70 kt), the edge of the jet' }, hatch: null,
+    unit: 'm/s', ends: null, lineSample: { label: '36', text: 'line at 36 m/s (70 kt), the edge of the jet; then 46, 57 and 67', line: 'isotach' }, hatch: null,
+    contourSample: { label: '', text: 'height of the 500 hPa surface, every 60 m', line: 'context' },
     footer: 'Colours follow ECMWF’s 200 hPa wind chart; below 30 m/s nothing is shaded',
     softFooter: 'Colours softened from ECMWF’s 200 hPa wind chart; below 30 m/s nothing is shaded',
   },
@@ -350,26 +352,28 @@ const LEGEND = {
     title: 'Air mass temperature, vs normal',
     subtitle: 'Temperature about 1.5 km up, compared with the usual for this date.',
     unit: '°C', ends: { low: 'colder', high: 'warmer' }, lineSample: null, hatch: null,
+    contourSample: { label: '564', text: 'height of the 500 hPa surface: 564 = 5,640 m, every 120 m', line: 'context' },
     footer: 'ECMWF temperature-anomaly colours; nothing is shaded within ±1 °C',
     softFooter: 'ECMWF temperature-anomaly colours, softened; nothing is shaded within ±1 °C',
   },
   tp6: {
-    title: 'Rain in 6 hours',
+    title: 'Rain in 6 hours', contourSample: { label: '20', text: 'sea-level pressure: 20 = 1020 hPa, every 4 hPa' }, centres: 'H high pressure, L low pressure',
     subtitle: 'Rain expected to fall in the 6 hours before the time shown.',
     unit: 'mm', ends: null, lineSample: null, hatch: null,
     footer: 'ECMWF rain colours, shaded from 0.1 mm',
     softFooter: 'ECMWF rain colours, softened, shaded from 0.1 mm',
   },
   ivt: {
-    title: 'Moisture transport (atmospheric rivers)',
-    subtitle: 'How much water vapour is moving, summed up through the air. 250 and above is an atmospheric river.',
-    unit: 'kg/m/s', ends: null, lineSample: null, hatch: null,
+    title: 'Atmospheric rivers',
+    subtitle: 'Moisture transport: how much water vapour is moving, summed up through the air. 250 and above is an atmospheric river.',
+    unit: 'kg/m/s', ends: null, lineSample: null, hatch: null, contourSample: { label: '500', text: 'lines every 250 kg/m/s, labelled every 500' },
     footer: 'Thresholds from the CW3E scale; the colours are our own',
   },
   z500sd: {
     title: 'How much forecasts disagree',
     subtitle: 'Spread of the 51 forecasts for the 500 hPa height. 6 dam is one contour’s worth of doubt.',
-    unit: 'dam', ends: { low: 'forecasts agree', high: 'forecasts disagree' }, lineSample: null, hatch: null,
+    unit: 'dam', ends: { low: 'forecasts agree', high: 'forecasts disagree' }, lineSample: { label: '6', text: 'dam of spread: one contour’s worth of doubt', line: 'spread' }, hatch: null,
+    contourSample: { label: '', text: 'height of the 500 hPa surface, every 60 m', line: 'context' },
     footer: 'Paler means the forecasts agree; darker means they do not',
   },
 };
@@ -383,6 +387,7 @@ const inchLabel = (x) => (x < 0.01 ? x.toFixed(3) : String(Number(x.toPrecision(
  * stops: contiguous {from, to, color, gap}; the unshaded gap (z500a +-2) has gap: true and color null.
  * ticks: {value, label, major} only at hairlined edges (z500a) plus the gap edges; every edge for a banded ramp
  * that has no hairlines.
+ * lineSample is the lens' own line; contourSample the lines the Height contours switch turns off. (Pattern's own line is both.)
  */
 export function legendSpec(id, ground, lo, hi, units = 'metric', colors = DEFAULT_COLORS) {
   const p = pal(id), words = LEGEND[id], soft = colorsOf(colors) === 'soft';
@@ -400,11 +405,13 @@ export function legendSpec(id, ground, lo, hi, units = 'metric', colors = DEFAUL
   const major = p.majorEdges.length ? p.majorEdges : p.edges;
   const vals = [...new Set([...major, ...gapEdges])].filter((v) => v >= lo && v <= hi).sort((a, b) => a - b);
   // Rain has a mm / in switch (W4-05): the same bands and values, labelled in the chosen unit
+  const footer = soft && words.softFooter ? words.softFooter : words.footer;
   const rain = id === 'tp6', us = rain && units === 'us';
   const label = (v) => (us ? inchLabel(p.toDisplay(v, 'us')) : p.signed ? (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v) : String(v));
   const ticks = vals.map((v) => ({ value: v, label: label(v), major: p.majorEdges.includes(v) || !p.majorEdges.length }));
   return {
-    title: words.title, subtitle: words.subtitle, unit: us ? 'in' : words.unit, ends: words.ends, ticks, stops, lineSample: words.lineSample, hatch: words.hatch, footer: soft && words.softFooter ? words.softFooter : words.footer,
+    title: words.title, subtitle: words.subtitle, unit: us ? 'in' : words.unit, ends: words.ends, ticks, stops, lineSample: words.lineSample, contourSample: words.contourSample || null, centres: words.centres || null, hatch: words.hatch,
+    footer: us ? footer.replace('0.1 mm', `${inchLabel(0.1 / 25.4)} in`) : footer,
     unitSwitch: rain ? { options: ['mm', 'in'], active: us ? 'in' : 'mm' } : null,
   };
 }

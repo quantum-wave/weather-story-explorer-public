@@ -102,7 +102,7 @@ function render(api, kind, mine) {
     const chips = el('div', { class: 'share-chips' });
     body.append(el('label', { class: 'share-label', for: 'share-headline', text: 'Headline' }), headlineInput, chips);
     suggestion(state).then((s) => {
-      if (!s || !alive() || !headlineInput.isConnected) return;
+      if (!s || !alive()) return;
       const b = el('button', { type: 'button', class: 'share-chip', text: 'Use the summary sentence' });
       b.addEventListener('click', () => { headlineInput.value = s.slice(0, 140); });
       chips.append(b);
@@ -166,7 +166,7 @@ function render(api, kind, mine) {
     status.before(note); status.after(hint);
     const person = state.focus?.kind === 'person';
     let text = '';
-    linkText().then((t) => { text = t; if (input.isConnected) input.value = t; });
+    linkText().then((t) => { text = t; input.value = t; }); // may resolve before the sheet puts the field on the page
     const copy = async () => {
       if (!text) text = await linkText();
       input.value = text;

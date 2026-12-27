@@ -1,0 +1,11 @@
+{
+ "id": "n24-date",
+ "file": "site/js/ui/datestamp.js",
+ "find": "Math.floor((t + off + H / 2) / H)",
+ "replace": "Math.floor((t + off) / H)",
+ "checks": [
+  "unit:tests/site/unit/n24.datestamp.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The playing stamp shows the hour that has passed, not the nearest one."
+}

@@ -41,6 +41,7 @@ export const noneText = (q) => `No place called ${q} in the built-in list.`;
 /** The way on from there: holding the map only where the map can take a pin (`mapHold`). */
 export const elseText = (mapHold) => (mapHold ? 'Or press and hold the map to drop a pin there.' : 'Or try a nearby town.');
 const elseAfterOnline = (mapHold) => (mapHold ? 'Try a nearby town, or press and hold the map to drop a pin there.' : 'Try a nearby town.');
+let pickerSeq = 0; // one id per mounted picker, so each search box names its own results list
 
 /**
  * @param {{value?:object|null, onPick:(city:object)=>void, onInput?:(text:string)=>void, label?:string, placeholder?:string,
@@ -51,8 +52,9 @@ const elseAfterOnline = (mapHold) => (mapHold ? 'Try a nearby town, or press and
  *   city:()=>object|null, list:HTMLElement}}
  */
 export function mountCityPicker({ value = null, onPick, onInput = null, label = 'City', placeholder = 'Search for a city', gazetteer = gaz, reserve = false, hint = 'Matches appear here', onLayout = null, engaged: engagedAtStart = false, mapHold = false, online = searchOnline } = {}) {
-  const input = h('input', { type: 'text', placeholder, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'search', 'aria-label': label, spellcheck: 'false', 'data-f': 'city', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
-  const list = h('div', { class: 'pn-suggest' + (reserve && engagedAtStart ? ' reserved' : ''), role: 'listbox', 'aria-label': label + ' matches' });
+  const listId = 'pn-suggest-' + (++pickerSeq);
+  const input = h('input', { type: 'text', placeholder, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'search', 'aria-label': label, spellcheck: 'false', 'data-f': 'city', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', 'aria-controls': listId });
+  const list = h('div', { class: 'pn-suggest' + (reserve && engagedAtStart ? ' reserved' : ''), role: 'listbox', id: listId, 'aria-label': label + ' matches' });
   // Shown in the list's place when nothing matches: the "Search online" offer and the other ways on. Outside the listbox,
   // which holds only options.
   const offer = h('div', { class: 'pn-online', hidden: true });

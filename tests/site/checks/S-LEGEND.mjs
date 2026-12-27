@@ -171,11 +171,27 @@ export async function run({ page, baseUrl, assert, fixture }) {
   await page.eval(`__wse.store.set({ lens: 'bogus' })`); await sleep(100);
   assert.ok(/Pressure pattern aloft/.test(await page.eval(`document.getElementById('map-legend').textContent`)), 'an unknown lens falls back to Pattern');
 
-  // ---------- phone: one 36 px row over the chart, a tap expands ----------
+  // ---------- phone: one 36 px row (spec 5.1) over the chart whose two buttons are 44 px tall, a tap expands ----------
   await boot(page, baseUrl, 390, 844);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const row = await geo(page, '#map-legend');
-  assert.ok(Math.abs(row.h - 38) <= 2.5 && (await geo(page, '#map-legend .mlg-head')).h === 36, `phone: collapsed legend is one 36 px row (card ${row.h}, row ${(await geo(page, '#map-legend .mlg-head')).h})`);
+  assert.ok(Math.abs(row.h - 36) <= 2.5 && (await geo(page, '#map-legend .mlg-head')).h === 36, `phone: collapsed legend is one 36 px row (card ${row.h}, row ${(await geo(page, '#map-legend .mlg-head')).h})`);
+  for (const q of ['.mlg-toggle', '.mlg-what']) { const t = await geo(page, '#map-legend ' + q); assert.ok(t.h >= 44 && t.w >= 44, `phone: ${q} is a 44 x 44 touch target (${t.w} x ${t.h})`);
+    // the whole box takes the finger: nothing clips or covers its first and last px
+    const hit = await page.eval(`(() => { const e = document.querySelector('#map-legend ${q}'), r = e.getBoundingClientRect(), x = r.left + r.width / 2; return [r.top + 1, r.bottom - 1].map((y) => { const n = document.elementFromPoint(x, y); return e.contains(n) ? 'own' : n ? n.id || n.className : 'none'; }); })()`);
+    assert.deepEqual(hit, ['own', 'own'], `phone: a finger at the top and bottom edge of ${q} reaches it (${hit})`); }
+  // with the sheet at full the row would lie under the scrubber: it steps aside, and comes back with the chart
+  const seenAt = async (snap) => { await page.eval(`__wse.store.set({ sheet: '${snap}' })`); await page.waitFor(`document.getElementById('app').dataset.snap === '${snap}'`, { timeout: 5000 });
+    return page.eval(`getComputedStyle(document.querySelector('#map-legend .mlg-toggle')).visibility`); };
+  const was = await page.eval(`document.getElementById('app').dataset.snap`);
+  assert.equal(await seenAt('full'), 'hidden', 'phone: no legend button under the scrubber when the sheet is at full');
+  // expanded from full, the chart covers the sheet: its tools are there, with the button that leaves the expanded chart
+  await page.eval(`__wse.store.set({ expanded: true })`); await page.waitFor(`document.getElementById('app').hasAttribute('data-expanded')`, { timeout: 5000 });
+  assert.equal(await page.eval(`getComputedStyle(document.getElementById('map-tools')).visibility`), 'visible', 'phone: the map tools show on a chart expanded from the full sheet');
+  await page.eval(`__wse.store.set({ expanded: false })`); await page.waitFor(`!document.getElementById('app').hasAttribute('data-expanded')`, { timeout: 5000 });
+  assert.equal(await seenAt(was), 'visible', 'phone: the legend is back with the chart');
+  for (const q of ['#home', '#timeline', '#map-legend .mlg-toggle']) await inp.still(page, q); // the sheet has finished sliding: the boxes and taps below are the settled ones
+  { const m = await geo(page, '#map-legend .mlg-mini'); assert.ok(m.w >= 32 && m.h >= 8, `phone: the collapsed scale is a real bar (${m.w} x ${m.h}), not a glyph`); }
   assert.equal(await page.eval(`document.querySelector('#map-legend .mlg-body').hidden`), true, 'phone: collapsed at first');
   const tl = await geo(page, '#timeline');
   assert.ok(row.y + row.h <= tl.y + 0.5, `the row sits above the scrubber (row bottom ${row.y + row.h}, timeline top ${tl.y})`);
@@ -185,6 +201,7 @@ export async function run({ page, baseUrl, assert, fixture }) {
   await inp.tap(page, '#map-legend .mlg-toggle');
   await sleep(250);
   assert.equal(await page.eval(`document.querySelector('#map-legend .mlg-body').hidden`), false, 'phone: a tap expands');
+  for (const q of ['.mlg-toggle', '.mlg-what']) { const t = await geo(page, '#map-legend ' + q); assert.ok(t.h >= 44 && t.w >= 44, `phone, legend open: ${q} is a 44 x 44 touch target (${t.w} x ${t.h})`); }
   const open = await geo(page, '#map-legend');
   assert.ok(open.y >= 48 && open.y + open.h <= tl.y + 0.5, `expanded legend stays between the header and the scrubber (${open.y}..${open.y + open.h}, timeline ${tl.y})`);
   assert.ok((await page.eval(`document.getElementById('map-legend').textContent`)).includes('564 = 5,640 m'), 'phone: expanded legend has the decoder');

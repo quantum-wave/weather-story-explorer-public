@@ -24,10 +24,10 @@ export async function selftest() {
   fs.writeFileSync(path.join(root, 'site', 'app.mjs'), APP);
   fs.writeFileSync(path.join(root, 'tests', 'site', 'unit', 'add.test.mjs'), TEST);
   fs.writeFileSync(path.join(root, 'tests', 'site', 'unit', 'broken.test.mjs'), BROKEN);
-  // a check that passes in the real repo but fails in the scratch copy: it reads tools/needed.txt, which the copy does not carry
-  fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'tools', 'needed.txt'), 'present\n');
-  fs.writeFileSync(path.join(root, 'tests', 'site', 'unit', 'env.test.mjs'), `import test from 'node:test';\nimport fs from 'node:fs';\ntest('needs tools/', () => { fs.readFileSync('tools/needed.txt'); });\n`);
+  // a check that passes in the real repo but fails in the scratch copy: it reads scripts/needed.txt, which the copy does not carry (the copy has site, tests, pipeline, tools and .github)
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'scripts', 'needed.txt'), 'present\n');
+  fs.writeFileSync(path.join(root, 'tests', 'site', 'unit', 'env.test.mjs'), `import test from 'node:test';\nimport fs from 'node:fs';\ntest('needs scripts/', () => { fs.readFileSync('scripts/needed.txt'); });\n`);
   const cases = [
     ['a check that passes in the repo but fails in the scratch copy is an error, not a kill', mutant({ find: 'export const dup = 1 + 1;', replace: 'export const dup = 2; // comment-only change', checks: ['unit:env.test.mjs'] }), false, /does not pass on the unmutated code in a scratch copy/],
     ['a killed mutant that dies passes', mutant({}), true, /killed by unit:add\.test\.mjs/],

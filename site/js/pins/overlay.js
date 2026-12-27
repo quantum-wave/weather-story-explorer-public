@@ -26,7 +26,8 @@ const same = (f, c) => !!f && !!c && Math.abs(f.lat - c.lat) < 0.006 && Math.abs
 
 /**
  * @param {{project:(ll:number[])=>number[]|null}} renderer
- * @param {{pins?:object, today?:()=>string, labels?:boolean|'export'}} [opts] labels: true (default) names on screen; false none; 'export' no name
+ * @param {{pins?:object, today?:()=>string, labels?:boolean|'export'}} [opts] labels: true (default) names on screen; false none; 'export' no name.
+ *   `keepOut`: () => [{x, y, w, h}], boxes no name may be drawn in
  * @returns {((ctx:CanvasRenderingContext2D, project:Function, state:object)=>void) & {hits:Array}}
  */
 export function pinOverlay(renderer, opts = {}) {
@@ -74,6 +75,7 @@ export function pinOverlay(renderer, opts = {}) {
       ctx.font = FOCUS_FONT; const fw = ctx.measureText(focusLabel).width; ctx.font = FONT;
       boxes.push({ x: fxy[0] + 17 - 2, y: fxy[1] - 9, w: fw + 4, h: 18 });
     }
+    if (wantText && opts.keepOut) boxes.push(...opts.keepOut()); // the date stamp and the sample label: a name under them reads as neither
     const norm = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
     const namesFocus = (xy, text) => !!fxy && Math.abs(xy[0] - fxy[0]) < 1.5 && Math.abs(xy[1] - fxy[1]) < 1.5
       && (norm(focusLabel) === norm(text) || norm(focusLabel).startsWith(norm(text) + ','));
@@ -156,5 +158,20 @@ export function pinOverlay(renderer, opts = {}) {
     ctx.restore();
   }
   draw.hits = [];
+  /**
+   * The boxes the markers and their names take, for the ridge and trough plates to keep out of (render/annotate.js addKeepOut): each
+   * marker with its name on its usual side, the right. Empty above the grouping threshold: a map full of dots would leave no plate.
+   */
+  draw.boxes = (mv, state) => {
+    const out = [], t0 = today();
+    const all = source.all().filter((p) => { const q = mv.project([p.city.lon, p.city.lat]); return !!q && q[0] >= -DOT && q[1] >= -DOT && !(q[0] > mv.W + DOT) && !(q[1] > mv.H + DOT); }); // the pins on screen, as draw counts them
+    if (all.length > GROUP_COUNT_THRESHOLD) return out;
+    const add = (c, label) => { const p = mv.project([c.lon, c.lat]); if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return;
+      const r = DOT + 6, w = mode === true && label ? clip(label).length * 7 : 0; out.push({ x: p[0] - r, y: p[1] - r, w: 2 * r + w, h: 2 * r }); };
+    for (const p of all) add(p.city, p.name);
+    for (const t of source.trips()) if (!(t.end < t0)) add(t.city, t.label);
+    const home = source.home(); if (home) add(home, home.name);
+    return out;
+  };
   return draw;
 }

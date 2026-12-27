@@ -1,11 +1,11 @@
 {
  "id": "wiring-1",
  "file": "site/js/state.js",
- "find": "const DEEP = ['layers', 'overlays'];",
- "replace": "const DEEP = ['layers'];",
+ "find": "const DEEP = ['overlays'];",
+ "replace": "const DEEP = [];",
  "checks": [
   "unit:wp16.state.test.mjs"
  ],
  "expect": "killed",
- "note": "Shallow-merge overlays: store.set({overlays: {jetline: true}}) wipes the other five flags. The state unit test's deep-merge assertions must fail (design spec 15, store keys; critique C8)."
+ "note": "Shallow-merge overlays: store.set({overlays: {jetline: true}}) wipes the other five flags. The state unit test's deep-merge assertions must fail (design spec 15, store keys; critique C8). Re-targeted by W5-03: the gate reported the find gone after W3-05 retired the layers key."
 }

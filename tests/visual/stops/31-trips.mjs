@@ -1,18 +1,16 @@
 // Tour stop 31: Trips, the four states of spec 3.5 on a 15-day forecast: in detail range, the broad pattern, too far out, and over.
 // People and Places beneath it, separate sections. The trips and pins are set up through the pin store (data setup, not the thing
 // under test); every interaction after that is a real tap or click.
-import { dragSheet, mustBeVisible } from '../lib/steps.mjs';
+import { dragSheet, mustBeVisible, mustBeInView } from '../lib/steps.mjs';
 
 export default {
   id: '31-trips',
   owner: 'W3-06',
-  gate: false,
-  mvpFails: [1, 5],
-  mvpReason: 'the home panel itself is clean at both sizes; what still fails is the shell W3-04 owns: the 40 px view-switch buttons (phone) and, with the sheet at full, the view switch and Layers button over the scrubber and sheet handle. Set gate: true when W3-04 lands.',
+  gate: true,
   viewports: ['phone', 'desktop'],
   data: 'synthetic-15d',
-  // the strip's tappable columns lie under their own labels by design (a tap on a word is a tap on its day); the map canvas lies under every map control
-  allowOverlap: [['rect.strip-day', 'svg.strip text'], ['rect.strip-end', 'svg.strip text'], ['#map', '*']],
+  // the map canvas lies under every map control
+  allowOverlap: [['#map', '*']],
   async run(page, inp, { snap }) {
     await page.eval(`(() => {
       const first = __wse.ui.home.stories.get('home').days.coverage.firstDate;
@@ -31,6 +29,15 @@ export default {
     await page.eval(`document.getElementById('sec-trips').scrollIntoView({ block: 'start' })`);
     await inp.wait(300);
     await snap('trips');
+    if (inp.phone) {
+      // the four cards are taller than the phone's sheet: each state that is not already in the frame gets a frame of its own
+      for (const state of ['detail', 'broad', 'too-far', 'over']) {
+        await page.eval(`document.querySelector('#sec-trips [data-state="${state}"]').scrollIntoView({ block: 'center' })`);
+        await inp.wait(300);
+        await mustBeInView(page, `#sec-trips [data-state="${state}"]`, `the ${state} trip card`);
+        await snap(`trip-${state}`);
+      }
+    }
     await page.eval(`document.getElementById('sec-people').scrollIntoView({ block: 'start' })`);
     await inp.wait(300);
     await snap('people-places');

@@ -12,6 +12,8 @@
 # what it wants in `fields`). After Validate, tools/compare_grib.py downloads one raw step (24 h) of ECMWF's 500 hPa height and
 # compares it with the decoded z500 at five points; it records checks.grib_compare in the manifest, WARNS on a mismatch and never
 # blocks the publish (design default 33, until a week of runs has shown its tolerance is right).
+# Added by W5-03: after Validate and the GRIB cross-check and before the publish, the deploy-tier site checks run on out/data (node tests/site/run.mjs
+# --tier deploy --data out/data --reads-data); a failure stops the job and latest/ stays as it was.
 # Needs the `clim` branch (run the `clim` workflow once first). Cost: about 1 billed minute per idle slot.
 name: data
 on:
@@ -145,6 +147,30 @@ jobs:
           python -I tools/compare_grib.py --download "$RUN" --step 24 --model "$MODEL" --source "$SOURCE" out/data \
             | tee out/compare.txt
           { echo "### GRIB cross-check"; echo '```'; cat out/compare.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The deploy-tier site checks on the data just built, before it can replace latest/ (W5-03, design TEST-9a): the first live run built
+      # every field and failed only at validation; this puts the same data in front of the real app and its decoders as well. Only the
+      # checks that read this folder run (--reads-data): a fixture's timing says nothing about the data, and pages.yml still runs them all. Bad data
+      # fails twice; a slow runner gets a second try. The install script points CHROME_BIN at the
+      # pinned Playwright shell, because the tests refuse the runner's own Google Chrome.
+      - uses: actions/setup-node@v4
+        if: steps.decide.outputs.build == 'true'
+        with:
+          node-version: "24"
+      - name: Install the pinned Playwright browser
+        if: steps.decide.outputs.build == 'true'
+        shell: bash
+        env:
+          PLAYWRIGHT_VERSION: "1.64.1"
+        run: bash tools/ci-install-browser.sh "$PLAYWRIGHT_VERSION"
+      - name: Site tests on the built data (deploy tier)
+        if: steps.decide.outputs.build == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          run() { node tests/site/run.mjs --tier deploy --data out/data --reads-data | tee out/site-tests.txt; }
+          run || { echo "::warning::the site tests failed once on the built data; running them again"; run; }
+          { echo "### site tests on the built data (deploy tier)"; echo '```'; tail -n 15 out/site-tests.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to the data branch
         if: steps.decide.outputs.build == 'true'

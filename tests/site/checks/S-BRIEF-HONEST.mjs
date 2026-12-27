@@ -90,6 +90,14 @@ const RECORDER = `(() => {
   if (window.OffscreenCanvas) { cnt(OffscreenCanvas, 'convertToBlob'); cnt(OffscreenCanvas, 'transferToImageBitmap'); }
   for (const n of ['pushState', 'replaceState']) { const f = history[n].bind(history); history[n] = (s, t, u) => { if (u != null) H.hashes.add(String(u)); return f(s, t, u); }; }
   window.addEventListener('hashchange', () => H.hashes.add(location.href));
+  // what a person can read of the data label: on the card, or on the chip over the map while it is whole and clear of the card and the legend
+  const onScreen = (c) => {
+    const vis = (e) => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const l = c.querySelector('.brief-label'); if (vis(l)) return l.textContent;
+    const p = document.querySelector('.wse-sample-chip'); if (!vis(p) || p.scrollWidth > p.clientWidth + 1) return '';
+    const r = p.getBoundingClientRect(), clear = (e) => { if (!vis(e)) return true; const q = e.getBoundingClientRect(); return r.right <= q.left || r.left >= q.right || r.bottom <= q.top || r.top >= q.bottom; };
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && clear(c) && clear(document.querySelector('.mlg')) ? p.textContent : '';
+  };
   const snap = () => {
     const c = document.getElementById('brief-card'); H.hashes.add(location.hash);
     const s = __wse.store.get();
@@ -100,12 +108,12 @@ const RECORDER = `(() => {
     H.frames.push({ id, state: c.dataset.state, t: s.t, k, doubt: !!(s.overlays || {}).doubt });
     if (!(id in H.maxT) || s.t > H.maxT[id]) H.maxT[id] = s.t;
     const st = c.querySelector('.brief-stamp'), lg = document.querySelector('.mlg-title'), dt = c.querySelector('.brief-date');
-    const rec = { id, chapter: c.dataset.chapter, past: s.t > ${DETAIL_END_H}, text: c.textContent,
+    const rec = { id, chapter: c.dataset.chapter, past: s.t > ${DETAIL_END_H}, text: c.textContent.replace(/\\u00a0/g, ' '), label: onScreen(c),
       stamp: st ? { hidden: !!st.hidden || !st.getClientRects().length, text: st.textContent, level: st.dataset.level || null, source: st.dataset.source || null,
         lead: (st.querySelector('.brief-stamp-lead') || {}).textContent || '' } : null,
       date: dt ? dt.textContent : '', legend: lg ? lg.textContent : '',
       lines: [...c.querySelectorAll('.brief-line')].map((e) => e.textContent), title: (c.querySelector('.brief-title') || {}).textContent || '' };
-    const key = JSON.stringify([rec.id, rec.past, rec.text, rec.stamp, rec.legend]);
+    const key = JSON.stringify([rec.id, rec.past, rec.text, rec.label, rec.stamp, rec.legend]);
     if (!H.snaps.has(key)) H.snaps.set(key, rec);
   };
   __wse.store.subscribe(snap);
@@ -227,9 +235,9 @@ function judge(r, assert, T, { live, fixture, noSd, caps }) {
     const pastFrames = rec.frames.filter((f) => f.id === s.id && f.t > DETAIL_END_H).length;
     if (s.past && pastFrames > TRANSITION_FRAMES) assert.ok(!DAY_WORDS.test(s.text), T(`H3: the card of ${s.id} shown while store.t > ${DETAIL_END_H} carries a day-level word: ${(s.text.match(DAY_WORDS) || [])[0]} in "${s.text.slice(0, 160)}"`));
     if (manifest.sample && manifest.chip) {
-      // the chip shows the full label or its short form; the card carries the label's lead word and "not live"
+      // the header's chip shows the full label or its short form; on screen (the card, or the chip on the map) are its lead word and "not live"
       const lead = manifest.chip.split(' ')[0];
-      assert.ok(s.text.includes(lead) && /not live/.test(s.text), T(`H6: the card of ${s.id} carries the header chip's sample label ("${manifest.chip}": needs "${lead}" and "not live"): ${s.text.slice(0, 140)}`));
+      assert.ok(s.label.includes(lead) && /not live/.test(s.label), T(`H6: the screen of ${s.id} carries the header chip's sample label ("${manifest.chip}": needs "${lead}" and "not live"): "${s.label}"`));
     }
     if (b.hook === 'rewind') {
       const noDate = s.text.replace(s.date, ''); // the date readout is the clock, not copy

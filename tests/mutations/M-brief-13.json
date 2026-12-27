@@ -1,0 +1,11 @@
+{
+  "id": "brief-13",
+  "file": "site/js/brief/pill.js",
+  "find": "if (isNew) text.prepend(isNewEl); else isNewEl.remove();",
+  "replace": "isNewEl.remove();",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "A new briefing's pill never says New."
+}

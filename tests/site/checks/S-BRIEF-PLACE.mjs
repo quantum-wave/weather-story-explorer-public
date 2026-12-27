@@ -129,8 +129,10 @@ export async function run({ page, baseUrl, assert, fixture }) {
     const sc0 = await page.eval(`__wse.ui.brief.script().totalMs`);
     const want = `Play briefing for ${f1.label} · about ${Math.max(5, Math.round(sc0 / 5000) * 5)} s`;
     assert.equal(await pillText(page), want, T('the pill names the focused place and its length'));
-    const pill = await page.eval(rectOf('#brief-pill')), stage = await page.eval(rectOf('#stage'));
-    assert.ok(pill && pill.w > 0 && pill.l >= stage.l && pill.r <= stage.r && pill.t >= stage.t && pill.b <= stage.b, T('the pill is within the stage'));
+    const pill = await page.eval(rectOf('#brief-pill'));
+    assert.ok(pill && pill.w > 0, T('the pill is on screen'));
+    assert.ok(await page.eval(`(() => { const p = document.getElementById('brief-pill'), r = p.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return document.querySelectorAll('.brief-pill').length === 1 && (!!p.closest('.play-slot') || p.parentElement.id === 'stage') && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight + 0.5 && !!t && p.contains(t); })()`), T('one pill, whole and on top, in the panel under the place\'s own words or on the map'));
     assert.ok(pill.h >= (vp.phone ? 44 : 32) - 0.5, T('the pill is tall enough to press: ' + pill.h));
     const pre = await page.eval(STATE);
     const a = await runToEnd(page, assert, T);
@@ -187,6 +189,9 @@ export async function run({ page, baseUrl, assert, fixture }) {
     await focusByCard(page, vp, `pin:${ids.person}`);
     await page.waitFor(`__wse.ui.brief.script().beats[0].title.includes(${JSON.stringify(NAME)})`, { timeout: 10000 });
     assert.ok(!(await page.eval(`__wse.ui.brief.script().beats[0].title`)).includes(NAME2), T('and a tap back on the first briefs the first'));
+    // the same from the map's own dot, where the focus reads the same for both people (one city)
+    await page.eval(`__wse.pins.focus(${JSON.stringify(id2)})`);
+    await page.waitFor(`__wse.ui.brief.script().beats[0].title.includes(${JSON.stringify(NAME2)})`, { timeout: 10000 });
 
     // ---------- a trip wholly in days 8-15: the pill still offers it; nothing day-level, no zoom ----------
     await focusByCard(page, vp, `trip:${far}`);

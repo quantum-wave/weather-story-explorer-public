@@ -1,0 +1,11 @@
+{
+  "id": "brief-14",
+  "file": "site/js/brief/card.js",
+  "find": "card.toggleAttribute('data-chip', !!on);",
+  "replace": "card.toggleAttribute('data-chip', true);",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "The phone card always leaves the data label to the map's chip, chip or no chip, so a stale live run says nothing about its age. S-BRIEF-CARD's 'the data label shows on the card while no chip on the map carries it' must fail (S-BRIEF-SIZES holds the same rule in the app)."
+}

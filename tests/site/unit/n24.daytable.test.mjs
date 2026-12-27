@@ -44,13 +44,17 @@ function mk(n, { rain = true, temp = true, pr = false, spread = 2, mean = true, 
 test('columnsFor: every day shares the width when they fit, else whole columns beside a peek of the next', () => {
   assert.deepEqual(T.columnsFor(490, 7), { col: 70, visible: 7, scroll: false });
   const p = T.columnsFor(358, 7); // a 390 px phone
-  assert.equal(p.scroll, true); assert.equal(p.visible, 5);
-  assert.ok(p.col >= T.MIN_COL && Math.abs(p.col * 5 + T.PEEK - 358) < 1e-9, JSON.stringify(p));
+  assert.deepEqual(p, { col: 358 / 7, visible: 7, scroll: false }); // the week shows whole
+  assert.ok(T.MIN_COL >= 44, 'a column is a whole touch target');
+  const s = T.columnsFor(288, 7); // a 320 px phone: seven would be 41 px each, so six whole columns and a peek
+  assert.ok(s.scroll && s.visible === 6 && s.col >= T.MIN_COL && Math.abs(s.col * 6 + T.PEEK - 288) < 1e-9, JSON.stringify(s));
+  const long = T.columnsFor(358, 15); // a longer range keeps the week's columns, seven at a time
+  assert.ok(long.scroll && long.visible === 7 && Math.abs(long.col * 7 + T.PEEK - 358) < 1e-9, JSON.stringify(long));
   const d = T.columnsFor(313, 15); // the desktop panel at range 15
-  assert.ok(d.scroll && d.visible === 5 && d.col >= T.MIN_COL, JSON.stringify(d));
+  assert.ok(d.scroll && d.visible === 6 && d.col >= T.MIN_COL, JSON.stringify(d));
   assert.deepEqual(T.columnsFor(313, 3), { col: 313 / 3, visible: 3, scroll: false });
   // with the end track, the last scroll position is a whole number of columns: the last days rest whole
-  for (const [w, n] of [[358, 7], [358, 15], [419, 15], [313, 10]]) {
+  for (const [w, n] of [[288, 7], [358, 15], [419, 15], [313, 10]]) {
     const c = T.columnsFor(w, n), max = n * c.col + T.PEEK - w;
     assert.ok(Math.abs(max / c.col - Math.round(max / c.col)) < 1e-9, `${w} px, ${n} days: the end rests on a column edge (${max})`);
   }

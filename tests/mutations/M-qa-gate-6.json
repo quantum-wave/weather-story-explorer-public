@@ -1,0 +1,12 @@
+{
+ "id": "qa-gate-6",
+ "file": "tests/visual/lib/coverage.mjs",
+ "find": "r.problems.push(...staticProblems(stops, plan.stops), ...coverageProblems(r.frames, plan.tags));",
+ "replace": "void 0;",
+ "checks": [
+  "unit:tests/visual/lib/run-gate.test.mjs",
+  "unit:tests/visual/lib/coverage.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 wiring: the static and coverage problems are no longer added to the run. Killed by the wiring test and the unit test."
+}

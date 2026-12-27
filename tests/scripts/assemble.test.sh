@@ -125,14 +125,14 @@ asmb "$B/art" "$B/data-in" --artifact --canonical-url https://claude.ai/x
 REC="${WSE_RECORDED_MANIFEST:-$ROOT/tests/site/fixtures/recorded/manifest.json}"
 if [ -f "$REC" ]; then
   ! grep -qi synthetic "$REC"; check "recorded forecast is not synthetic" $? "synthetic found in $REC"
-  python3 - "$REC" <<'PY'
+  "${WSE_PYTHON:-python3}" - "$REC" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 assert m["sample"] is True and "cases" not in m and m.get("sample_label"), "needs sample true, a sample_label and no cases"
 assert m["fields"]["z500a"]["steps"][-1] >= 168, "z500a must reach 168 h"
 PY
   check "recorded forecast: sample true, a label, no cases, z500a reaches 168 h" $? "see $REC"
-  python3 - "$REC" > "$A/recsize" 2>&1 <<'PY'
+  "${WSE_PYTHON:-python3}" - "$REC" > "$A/recsize" 2>&1 <<'PY'
 import json, os, sys
 d = os.path.dirname(os.path.abspath(sys.argv[1]))
 m = json.load(open(sys.argv[1]))

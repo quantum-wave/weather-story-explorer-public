@@ -97,6 +97,7 @@ export function chipModel(manifest, { now = Date.now(), caseId = 'A', zone } = {
 
 const join = (m) => m.variants[0];
 
+const FIT_SLACK = 4; // px a fitting line keeps free: the width of "12 pm" against "1 am", or another platform's font, never cuts it
 /** Writes `model` into `el` on one line: the widest variant that fits. Segments and words are dropped, never cut, so the age,
  *  the stale warning and 'not a forecast' / 'not live' always stay whole. If even the narrowest does not fit it is still shown whole
  *  (the CSS clips it); the S-SHELL check proves that does not happen at 320 px. */
@@ -104,9 +105,12 @@ export function fitText(el, model) {
   const vs = model.variants;
   el.textContent = vs[0];
   if (!el.clientWidth) return vs[0];
+  el.textContent = 'W'.repeat(200); // longer than any header: the box takes all the room there is
+  const room = el.getBoundingClientRect().width, words = document.createRange();
   for (const v of vs) {
     el.textContent = v;
-    if (el.scrollWidth <= el.clientWidth) return v;
+    words.selectNodeContents(el);
+    if (words.getBoundingClientRect().width + FIT_SLACK <= room) break;
   }
   return el.textContent;
 }

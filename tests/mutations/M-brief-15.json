@@ -1,0 +1,11 @@
+{
+  "id": "brief-15",
+  "file": "site/js/brief/index.js",
+  "find": "    s.tallest = Math.ceil(max);",
+  "replace": "    s.tallest = Math.ceil(s.card.height());",
+  "checks": [
+    "S-BRIEF"
+  ],
+  "expect": "killed",
+  "note": "The map keeps the room of whichever card was measured last, not of the tallest the script can show, so a taller card stands over chart the camera counts as open. S-BRIEF's 'one constant map room' rule (the tallest card, the timeline and the legend's gap) must fail."
+}

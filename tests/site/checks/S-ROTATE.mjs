@@ -83,6 +83,8 @@ export async function run({ page, baseUrl, assert }) {
   for (const [view, w, h] of [['wm', 1100, 620], ['np', 390, 844]]) {
     await open(view, w, h);
     await hold([150, 400], [190, 400], { steps: 4 }); await sleep(500); await W2('renderer.resetView(0)'); await sleep(300); // warm the scratch pool
+    // the reset's own finished frame can come later than that (its layers are drawn a few a frame): count only from a map at rest
+    await page.waitFor(`(() => { const l = window.__wp2.renderer.frameLog(), n = l.length, f = l[n - 1], w = window; if (!f || !f.crisp || w.__restLast !== f) { w.__restLast = f; w.__restAt = performance.now(); return false; } return performance.now() - w.__restAt > 150; })()`, { timeout: 5000 });
     await page.eval(`(() => { window.__made = 0; window.__where = []; for (const n of ['Float32Array', 'Int32Array', 'Uint8Array', 'Uint32Array', 'Uint8ClampedArray', 'Int16Array']) {
       const real = globalThis['__real' + n] || (globalThis['__real' + n] = globalThis[n]); globalThis[n] = new Proxy(real, { construct(tg, a, nt) { window.__made++; if (window.__where.length < 3) window.__where.push(n + ' ' + new Error().stack.split('\\n').slice(2, 5).join(' < ')); return Reflect.construct(tg, a, nt); } }); } })()`);
     const c0 = await W2('renderer.stats()');

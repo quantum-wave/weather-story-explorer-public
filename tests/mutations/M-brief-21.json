@@ -1,0 +1,11 @@
+{
+  "id": "brief-21",
+  "file": "site/css/brief.css",
+  "find": "top: calc((100% - var(--sheet-h, 170px) - var(--timeline-h, 0px)) / 2);",
+  "replace": "top: 50%;",
+  "checks": [
+    "S-BRIEF-LINK"
+  ],
+  "expect": "killed",
+  "note": "The start card of a friend's link is centred on the whole stage, so the phone's resting sheet and timeline cover its Play button. S-BRIEF-LINK's 'both its buttons are on top' must fail."
+}

@@ -3,7 +3,7 @@
 
 /* the pill look is for a button this module creates itself; the shell's own button (.tool-btn.glass, shell.css) keeps the shell's padding,
    which tightens at 320-359 px so the one-row tools fit the stage */
-#btn-expand:not(.glass) { margin-left: auto; min-height: var(--touch, 44px); padding: 0 var(--s4, 16px); background: var(--scrim); border: 1px solid var(--hairline); border-radius: 22px; color: var(--ink); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
+#btn-expand:not(.glass) { margin-left: auto; min-width: var(--touch, 44px); min-height: var(--touch, 44px); padding: 0 var(--s4, 16px); background: var(--scrim); border: 1px solid var(--hairline); border-radius: 22px; color: var(--ink); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
 #map-tools .tools-end #btn-expand { margin-left: 0; }
 #btn-expand[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
@@ -16,7 +16,6 @@
 #app[data-expanded] #map-tools { top: calc(var(--s3, 12px) + env(safe-area-inset-top, 0px)); left: max(var(--s3, 12px), env(safe-area-inset-left, 0px)); right: max(var(--s3, 12px), env(safe-area-inset-right, 0px)); }
 #app[data-expanded] #timeline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--hairline); transition: none; }
 /* slim timeline: the scrubber bar only */
-#app[data-expanded] .tl-root .tl-ribbon-wrap,
 #app[data-expanded] .tl-root .tl-words,
 #app[data-expanded] .tl-root .tl-trips { display: none; }
 

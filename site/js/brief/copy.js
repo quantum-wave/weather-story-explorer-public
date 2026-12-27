@@ -8,6 +8,7 @@ export const SHOW_SENTENCES = true;
 
 export const KICKER = Object.freeze({
   title: 'Briefing',
+  since: 'Since your last briefing', // the earlier run's own label (runLabel) is the beat's note
   picture: 'The big picture',
   home: 'At home',
   people: 'Your people',
@@ -17,9 +18,6 @@ export const KICKER = Object.freeze({
   sure: 'How sure is this?',
   end: 'The end',
 });
-
-/** The 'since' beat's kicker: the earlier run's own label (runLabel) after the words. */
-export const sinceKicker = (label) => (label ? `Since your last briefing · ${label}` : 'Since your last briefing');
 
 /** The home chapter's kicker on a friend's link: the friend's place, not the viewer's home. */
 export const homeKicker = (city) => (city ? `In ${city}` : KICKER.home);

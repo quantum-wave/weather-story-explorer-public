@@ -23,8 +23,8 @@ import { VIEWS } from '../contract.js';
 import * as data from '../data/index.js';
 import { isMultiCase, caseForLens } from '../data/kind.js';
 import { choice } from '../state.js';
-import { baseProjection, MapView, IDENTITY, clampXf, NO_PAD, padKey } from './view.js';
-import { drawFills, drawLines, basemapReady, basemapTier } from './basemap.js';
+import { baseProjection, MapView, IDENTITY, clampXf, NO_PAD, padKey, domainBoxAt } from './view.js';
+import { fillSteps, lineSteps, drawFills, drawLines, basemapReady, basemapTier, basemapRev, MORE, CLIP_MARGIN } from './basemap.js';
 import { isolines, labelSpots } from './isolines.js';
 import { theme as themeTokens, groundFor, FONT_CHART } from './theme.js';
 import { chartTokens } from './chart-tokens.js';
@@ -37,6 +37,14 @@ const makeCanvas = (w, h) => {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
 };
+/** d3's adaptive resampling (precision, px) is most of the cost of projecting linework; a rotating frame is replaced a sixtieth of a second later and takes a coarse one. */
+const ROTATE_PRECISION = 2.5;
+function coarse(mv, fn) {
+  const pr = mv.base?.proj, was = pr && typeof pr.precision === 'function' ? pr.precision() : null;
+  if (was === null) return fn();
+  pr.precision(ROTATE_PRECISION);
+  try { return fn(); } finally { pr.precision(was); }
+}
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Field units -> palette units (a field stored in metres is drawn in dam). */
@@ -45,6 +53,9 @@ export const DOUBT_GPM = 60; // 6 dam: one contour's worth of doubt
 export const DOUBT_LOCK_H = 168; // beyond this the overlay cannot be switched off
 /** The Uncertain areas overlay: on by default, can be switched off up to 168 h, locked on beyond. */
 export const doubtWanted = (s) => (s.overlays?.doubt ?? true) || s.t > DOUBT_LOCK_H;
+const SETTLE_AFTER_MS = 3; // base layer steps that took longer than this in a frame leave the raster to the next one
+const COARSE_DPRS = [0.5, 0.7, 1, 1.4, 2];
+const COARSE_MS = 8; // the stand-in raster drawn while a rest raster is sliced takes at most about this long
 const CONTOUR_MS = 100; // while playing, contours are recomputed at most this often (10 per second)
 
 /**
@@ -161,15 +172,17 @@ export function makeScene() {
   const views = new Map(); // mv.key -> MapView (LRU)
   const layers = new Map(); // key -> {fills, lines, w, h} offscreen canvases (LRU, 2)
   const rasters = new Map(); // `${slot}|${rw}x${rh}` -> {canvas, ctx, img, u32, key}
-  const cState = { key: '', at: 0, iso: null, labels: null, refined: null };
+  const cState = { key: '', at: 0, iso: null, labels: null, refined: null, paths: null };
   let pending = null; // {job, R, key, mv}
   // measured raster cost (ms per raster pixel, bilinear), moving averages over the rasters this scene has painted: `msPerPx`
   // without a playback plan, `planMsPerPx` with one (about half); the motion raster's current MOTION_FITS step; and the view
   // the last motion raster drew (a motion raster of the same view again stands still: it plans)
-  const cost = { msPerPx: 0, planMsPerPx: 0, fit: 1, lastMotionKey: '' };
+  // `coarseMsPerPx`: the quarter-size 'rotate' raster's cost, its mesh included.
+  const cost = { msPerPx: 0, planMsPerPx: 0, coarseMsPerPx: 0, fit: 1, lastMotionKey: '' };
   function learnCost(job, px, planned) {
-    if (!(px > 0) || !(job.stats.ms > 0)) return;
-    const m = job.stats.ms / px, k = planned ? 'planMsPerPx' : 'msPerPx';
+    const ms = job.stats.ms - job.stats.initMs; // the lookup mesh is built once per view: it is not a cost per pixel
+    if (!(px > 0) || !(ms > 0)) return;
+    const m = ms / px, k = planned ? 'planMsPerPx' : 'msPerPx';
     cost[k] = cost[k] > 0 ? cost[k] * 0.6 + m * 0.4 : m;
     stats.rasterMsPerMpx = +(cost.msPerPx * 1e6).toFixed(2); stats.planMsPerMpx = +(cost.planMsPerPx * 1e6).toFixed(2); stats.motionFit = cost.fit;
   }
@@ -186,19 +199,60 @@ export function makeScene() {
     return probe;
   }
 
-  function baseLayers(mv, themeName, ground, dpr, low) {
+  /** The tiny canvas a layer is sampled into to make the browser rasterise it now (a canvas runs its recorded drawing when it is next read). */
+  let flushCv = null;
+  function flush(cv) {
+    cv.getContext('2d').getImageData(0, 0, 1, 1);
+  }
+  const layerJobs = new Map(); // key -> {steps, i, pins, L}: base layers part way through being drawn (LRU, 2)
+  const layerKey = (mv, themeName, ground, dpr, low) => `${mv.key}|${themeName}|${ground}|${dpr}|${basemapReady() ? basemapTier() : 0}|${basemapRev()}|${low ? 1 : 0}`;
+  /** True when the base layers of a rest or motion frame of this view are drawn already. */
+  const layersReady = (mv, s, dpr) => layers.has(layerKey(mv, s.theme, groundFor(s), dpr, false));
+  /**
+   * The base layers of a view: ocean, graticule and land under the field, coast, borders and state lines over it. Cached per view and
+   * look. With `stepMs` (a finite budget) a layer that is not cached is drawn a few steps a frame, each step flushed on its own, and
+   * null is returned until it is done: no frame carries the whole 50 m linework (about 20 ms of raster on a phone, 80 under a 4x
+   * throttle). Without it, or for `low`, the layers are drawn at once.
+   */
+  function baseLayers(mv, themeName, ground, dpr, low, stepMs = Infinity) {
     // the tier is in the key: a layer drawn from the 110 m files is never reused once the 50 m files have swapped in (loadBasemap
     // calls only its first caller's onUpgrade, so a second renderer's scene is not cleared by the swap)
-    const key = `${mv.key}|${themeName}|${ground}|${dpr}|${basemapReady() ? basemapTier() : 0}|${low ? 1 : 0}`;
+    const key = layerKey(mv, themeName, ground, dpr, low);
     let L = layers.get(key);
+    if (L && L.interim && !mv.interim) { layers.delete(key); L = null; } // drawn from 110 m stand-ins: an exact caller wants the real ones
     if (L) { layers.delete(key); layers.set(key, L); return L; }
     const th = themeTokens(themeName), w = Math.round(mv.W * dpr), h = Math.round(mv.H * dpr);
-    const fills = makeCanvas(w, h), lines = makeCanvas(w, h);
-    for (const [cv, fn] of [[fills, drawFills], [lines, drawLines]]) {
-      const c = cv.getContext('2d'); c.scale(w / mv.W, h / mv.H); fn(c, mv, th, low, ground);
+    let job = layerJobs.get(key);
+    if (!job) {
+      const fills = makeCanvas(w, h), lines = makeCanvas(w, h), steps = [];
+      for (const [cv, fn] of [[fills, fillSteps], [lines, lineSteps]]) {
+        const c = cv.getContext('2d'); c.scale(w / mv.W, h / mv.H);
+        for (const f of fn(c, mv, th, low, ground)) steps.push(stepMs === Infinity ? f : () => { const r = f(); flush(cv); return r; }); // an at-once layer needs no flush
+      }
+      job = { steps, i: 0, pins: new Map(), L: { fills, lines, w, h, interim: !!mv.interim } };
+      // a layer pair is two canvases of the frame's size: while one is drawn a step a frame the frame on screen is the old one, moved, so at most
+      // one older pair is kept beside it, and one job runs
+      if (stepMs !== Infinity) { layerJobs.set(key, job); while (layerJobs.size > 1) layerJobs.delete(layerJobs.keys().next().value); while (layers.size > 1) layers.delete(layers.keys().next().value); }
     }
-    L = { fills, lines, w, h };
+    const t0 = nowMs();
+    mv.pins = job.pins;
+    try {
+      let ran = 0;
+      while (job.i < job.steps.length) {
+        // a step is not started when the slowest recent one would take the frame past the budget (the first always runs)
+        if (ran > 0 && nowMs() - t0 + (job.stepMs || 0) > stepMs) break;
+        const ts = nowMs();
+        if (job.steps[job.i]() !== MORE) job.i++; // a long stroke is one chunk a step
+        job.stepMs = Math.max(nowMs() - ts, (job.stepMs || 0) * 0.9); ran++;
+      }
+    } finally { mv.pins = null; }
+    stats.layerSteps = (stats.layerSteps || 0) + 1;
+    if (job.i < job.steps.length) return null;
+    layerJobs.delete(key);
+    L = job.L;
     if (!low) { layers.set(key, L); if (layers.size > 2) layers.delete(layers.keys().next().value); }
+    // the last steps of a job took a good part of this frame: the frame that follows draws the raster, not this one too
+    if (stepMs !== Infinity && nowMs() - t0 > SETTLE_AFTER_MS) L.settle = true;
     return L;
   }
 
@@ -230,7 +284,7 @@ export function makeScene() {
 
   /** Paint the field and the doubt hatch into a raster buffer and draw it. Returns {drew, pending, partial}. */
   function drawFill(ctx, mv, s, p, ground, quality, opts) {
-    const m = data.getManifest(), { dpr = 1, alpha = 1 } = opts;
+    const m = data.getManifest(), { dpr = 1, alpha = 1 } = opts, rdpr = opts.rasterDpr ?? dpr; // rdpr sizes the raster, dpr is the canvas it is drawn into
     const pal = p.anom || (p.jet ? { field: p.jet, palette: 'ws250', factor: 1, code: 'j' } : null);
     if (!pal) return { drew: false, pending: false, partial: false };
     const grids = gridsFor(pal.field, s.view, s.t, m);
@@ -239,12 +293,13 @@ export function makeScene() {
     // cost per pixel says half the rest scale would take more than MOTION_RASTER_MS. A motion raster of the view the last one
     // drew (playing) plans and is sized by the planned cost; any other (a gesture's first frame on a view) by the unplanned one.
     let planIt = false;
-    if (quality === 'motion' && !opts.cachedOnly) {
-      planIt = mv.key === cost.lastMotionKey; cost.lastMotionKey = mv.key;
+    if (quality === 'motion' && !opts.cachedOnly) planIt = mv.key === cost.lastMotionKey;
+    if (quality === 'motion' && !opts.cachedOnly && !opts.keepFit) { // keepFit: the second half of a split step draws the raster its first half sized
+      cost.lastMotionKey = mv.key;
       const f1 = rasterSize(mv.W, mv.H, dpr, 'motion'), c = planIt && cost.planMsPerPx > 0 ? cost.planMsPerPx : cost.msPerPx;
       cost.fit = motionFit(c, f1.rw * f1.rh, cost.fit); stats.motionFit = cost.fit;
     }
-    const { rw, rh, scale } = rasterSize(mv.W, mv.H, dpr, quality, quality === 'motion' ? cost.fit : 1);
+    const { rw, rh, scale } = rasterSize(mv.W, mv.H, rdpr, quality, quality === 'motion' ? cost.fit : 1);
     const wantDoubt = p.doubt && quality !== 'rotate' && doubtWanted(s);
     const dgrids = wantDoubt ? gridsFor('z500sd', s.view, s.t, m) : null;
     const doubt = dgrids ? { layers: dgrids, limit: DOUBT_GPM } : null;
@@ -258,14 +313,34 @@ export function makeScene() {
     const slot = quality === 'rest' ? 'rest' : 'coarse';
     const R = rasterBuf(slot, rw, rh);
     if (opts.cachedOnly && R.key !== key) return { drew: false, pending: false, partial: false }; // the caller wants no new raster work
+    if (opts.readyOnly) return { drew: false, pending: false, partial: false, ready: R.key === key };
     stats.rasterPx = rw * rh; stats.rasterQuality = quality; if (quality === 'rest') stats.restRasterPx = rw * rh;
     const spec = () => ({ mv, W: mv.W, H: mv.H, rw, rh, u32: R.u32, pool: quality === 'rotate', layers: grids, factor: pal.factor, palette: pal.palette, ground, colors, bicubic, hairlines, doubt, plan: planIt });
+    // R.canvas holds the raster; for a non-rest raster on a 2x screen R.mid holds it smoothed up to CSS px. Each is done once per raster (`prepared`,
+    // `midKey`): the same raster may be drawn at 1x (a turn on a reduced canvas) before it is drawn at 2x.
+    const twoStage = quality !== 'rest' && dpr >= 1.5;
+    const prepare = () => {
+      if (R.prepared !== key) { R.ctx.putImageData(R.img, 0, 0); R.prepared = key; R.midKey = null; }
+      if (twoStage && R.midKey !== key) {
+        // A smoothed upscale costs by destination pixel (about 4.5 times a plain copy), and a motion raster is several times smaller than the
+        // device canvas. So it is smoothed up to CSS px (a quarter of the device pixels at 2x) and that is doubled to device pixels by a copy:
+        // the same smooth field for about half the cost.
+        const mw = Math.max(1, Math.round(mv.W)), mh = Math.max(1, Math.round(mv.H));
+        const mid = R.mid || (R.mid = makeCanvas(mw, mh));
+        if (mid.width !== mw || mid.height !== mh) { mid.width = mw; mid.height = mh; }
+        const mc = mid.getContext('2d');
+        mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'low';
+        mc.clearRect(0, 0, mw, mh); mc.drawImage(R.canvas, 0, 0, mw, mh);
+        R.midKey = key;
+      }
+    };
     const paint = () => {
       const t2 = nowMs();
-      R.ctx.putImageData(R.img, 0, 0);
+      prepare();
+      if (opts.prepareOnly) { stats.rasterPaintMs = nowMs() - t2; return; }
       ctx.save();
-      ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
-      ctx.drawImage(R.canvas, 0, 0, mv.W, mv.H);
+      ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = !twoStage; ctx.imageSmoothingQuality = 'low';
+      ctx.drawImage(twoStage ? R.mid : R.canvas, 0, 0, mv.W, mv.H);
       ctx.restore();
       stats.rasterPaintMs = nowMs() - t2;
     };
@@ -275,7 +350,7 @@ export function makeScene() {
     if (quality === 'rest' && pending) { pending.job.cancel(); pending = null; } // same inputs, another size or zoom
     const t0 = nowMs();
     if (quality === 'rest' && opts.sliceMs > 0) {
-      R.key = null;
+      R.key = null; R.prepared = null;
       // data.fieldAt hands out one reused buffer per field and domain, and others (the scrubber) read other times into it between
       // two slices: the job works on its own copy
       const own = (g) => ({ ...g, vals: g.vals.slice() });
@@ -283,19 +358,19 @@ export function makeScene() {
       const job = new RasterJob(sp);
       job.ownBytes = sp.layers.reduce((n, g) => n + g.vals.byteLength, 0) + (sp.doubt ? sp.doubt.layers.reduce((n, g) => n + g.vals.byteLength, 0) : 0);
       pending = { job, R, key, baseKey };
-      const done = job.step(0); // the slices follow on successive frames (stepPending); this compose stays cheap
+      // the slices follow on successive frames (stepPending), the first of them builds the meshes; this compose stays cheap
       stats.rasterMs = nowMs() - t0; stats.sliceMaxMs = Math.max(stats.sliceMaxMs, job.stats.maxSliceMs); stats.slices++;
-      if (done) { pending = null; R.key = key; paint(); return { drew: true, pending: false, partial: false }; }
       return coarseThenPending(ctx, mv, s, p, ground, opts);
     }
     const job = new RasterJob(spec());
-    R.key = null;
+    R.key = null; R.prepared = null;
     job.step(Infinity);
     R.key = key;
     stats.rasterMs = nowMs() - t0;
     // a rotate raster skips hairlines and hatch: cheaper per pixel than the motion raster it would size; a raster that built a
     // playback plan (sample.js acquirePlan) paid once for the frames after it, and teaches neither cost
     if (!bicubic && quality !== 'rotate' && !job.stats.planRows) learnCost(job, rw * rh, !!(job.planL && job.planL.complete));
+    if (quality === 'rotate' && job.stats.ms > 0) { const m = job.stats.ms / (rw * rh); cost.coarseMsPerPx = cost.coarseMsPerPx > 0 ? cost.coarseMsPerPx * 0.6 + m * 0.4 : m; }
     paint();
     return { drew: true, pending: false, partial: false };
   }
@@ -307,15 +382,22 @@ export function makeScene() {
    */
   function coarseThenPending(ctx, mv, s, p, ground, opts) {
     if (drawFill(ctx, mv, s, p, ground, 'motion', { ...opts, sliceMs: 0, internal: true, cachedOnly: true }).drew) return { drew: true, pending: true, partial: false };
-    drawFill(ctx, mv, s, p, ground, 'rotate', { ...opts, sliceMs: 0, internal: true });
+    // the quarter-size raster costs by pixel: on a device where that would take over COARSE_MS (the measured cost per pixel says so) it is smaller
+    const d0 = opts.dpr ?? 1, px = rasterSize(mv.W, mv.H, d0, 'rotate'), predicted = cost.coarseMsPerPx * px.rw * px.rh;
+    let dprC = !(cost.coarseMsPerPx > 0) ? 0.5 : predicted > COARSE_MS ? Math.max(0.5, d0 * Math.sqrt(COARSE_MS / predicted)) : d0; // the first one is small and measures the device
+    dprC = COARSE_DPRS.find((d) => d >= dprC - 1e-9) ?? d0; // from a short list, so the raster buffers are reused, not reallocated for every size
+    drawFill(ctx, mv, s, p, ground, 'rotate', { ...opts, rasterDpr: dprC, sliceMs: 0, internal: true });
     return { drew: true, pending: true, partial: false };
   }
 
   // ---------- contours ----------
-  function strokeLevels(ctx, iso, bold, tk, tone) {
+  /** One Path2D per level (built when the lines are computed, not on every frame that draws them). */
+  function levelPaths(iso, bold) {
     const isBold = (lv) => bold.some((b) => Math.abs(b - lv) < 1e-6);
     const pathOf = (lines) => { const P = new Path2D(); for (const { pts, closed } of lines) { P.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) P.lineTo(pts[k], pts[k + 1]); if (closed) P.closePath(); } return P; };
-    const paths = iso.map((L) => ({ P: pathOf(L.lines), bold: isBold(L.level) }));
+    return iso.map((L) => ({ P: pathOf(L.lines), bold: isBold(L.level) }));
+  }
+  function strokeLevels(ctx, paths, tk, tone) {
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (tone === 'context') { // a lens' quiet context lines (Air mass: the height in grey): one thin stroke, no casing, no bold levels
@@ -365,12 +447,12 @@ export function makeScene() {
       const minGap = Math.round(Math.min(320, 320 * Math.sqrt((mv.W * mv.H) / 600000)));
       let labels = labelSpots(iso, mv.W, mv.H, { avoid, minGap, bold: boldDam, every: line.labelEvery * line.unit, unit: 1 / line.unit });
       if (line.labelText) labels = labels.map((sp) => ({ ...sp, text: line.labelText(sp.text) })); // e.g. isobars: 1008 reads "08"
-      Object.assign(cState, { key, viewKey, at: t0, iso, labels, bold: line.bold });
+      Object.assign(cState, { key, viewKey, at: t0, iso, labels, bold: line.bold, paths: levelPaths(iso, line.bold) });
       stats.contourComputes++;
     }
     const tp = nowMs();
     stats.contourMs = tp - t0;
-    strokeLevels(ctx, cState.iso, cState.bold, tk, line.tone);
+    strokeLevels(ctx, cState.paths, tk, line.tone);
     stats.contourPaintMs = nowMs() - tp;
     return cState.labels;
   }
@@ -423,9 +505,19 @@ export function makeScene() {
     let quality = qualityFrom(opts);
     if (quality === 'rest' && s.playing && !opts.sliceMs) quality = 'motion'; // playing: half-size raster (spec 4.2) whatever the caller asked for
     const low = quality === 'rotate';
+    const m0 = data.getManifest();
+    if (mv.viewId === 'np' && m0 && !mv.clipBox) { // Regional never shows past the data domain's box at its turn, or the canvas, by more than a damped drag: the linework is projected and stroked inside it only
+      const dom = m0.domains?.[VIEWS.np], b = dom && domainBoxAt(mv.base, dom, mv.xf.rot[0]), M = CLIP_MARGIN;
+      if (b) mv.clipBox = [Math.min(0, b[0]) - M, Math.min(0, b[1]) - M, Math.max(mv.W, b[2]) + M, Math.max(mv.H, b[3]) + M].map(Math.round);
+    }
+    mv.interim = !opts.exact && opts.layerMs !== undefined && opts.layerMs !== Infinity; // an older frame is on screen: a 50 m path not built yet shows as its 110 m one and lands later
     const t0 = nowMs(), ground = groundFor(s), tk = chartTokens(ground), p = plan(s), m = data.getManifest();
-    const L = baseLayers(mv, s.theme, ground, dpr, low);
-    ctx.drawImage(L.fills, 0, 0, mv.W, mv.H);
+    stats.rasterMs = stats.rasterPaintMs = stats.contourMs = stats.contourPaintMs = stats.labelMs = stats.layerBlitMs = stats.marksMs = 0; // the stage timings are this compose's own, never an earlier one's
+    // a rotating frame draws its base straight onto the frame: no offscreen layers to allocate, fill and blit sixty times a second
+    const th0 = low ? themeTokens(s.theme) : null, L = low ? null : baseLayers(mv, s.theme, ground, dpr, low, opts.layerMs);
+    if (!low && L && L.settle) { L.settle = false; stats.baseMs = nowMs() - t0; return { drewField: false, pending: true, layersPending: true }; } // see baseLayers
+    if (!low && !L) { stats.baseMs = nowMs() - t0; return { drewField: false, pending: true, layersPending: true }; } // the base layers are still being drawn: nothing is drawn this frame
+    if (low) coarse(mv, () => drawFills(ctx, mv, th0, true, ground)); else { const tb = nowMs(); ctx.drawImage(L.fills, 0, 0, mv.W, mv.H); stats.layerBlitMs += nowMs() - tb; }
     stats.baseMs = nowMs() - t0;
     let drewField = false, isPending = false, labels = [];
     if (m) {
@@ -436,22 +528,46 @@ export function makeScene() {
       if (p.jetLine && !low && !isPending) drawJetLine(ctx, mv, s, p.jetLine, tk);
     }
     // lens marks (terrain hatch and the like) go under the linework, as the draw order says
+    const tm = nowMs();
     const D = s.lens ? lensOf(s.lens) : null;
     if (m && D?.implemented && typeof D.marks === 'function' && !low) { try { D.marks(ctx, mv, (lon, lat) => null, tk, { s, plan: p, ground, quality }); } catch (e) { console.error('lens marks failed', e); } }
-    ctx.drawImage(L.lines, 0, 0, mv.W, mv.H);
+    stats.marksMs += nowMs() - tm;
+    if (low) { const tb = nowMs(); coarse(mv, () => drawLines(ctx, mv, th0, true, ground)); stats.baseMs += nowMs() - tb; } else { const tb = nowMs(); ctx.drawImage(L.lines, 0, 0, mv.W, mv.H); stats.layerBlitMs += nowMs() - tb; }
     // a lens' own type that sits at fixed points (the Storms lens' H and L and their values) claims its boxes first: a contour
     // label it would cover gives way to it
     const lensInfo = { s, ground, quality, plan: p };
+    const tl = nowMs();
     if (m && D?.implemented && typeof D.labelBoxes === 'function' && !low && labels.length) {
       try { const boxes = D.labelBoxes(ctx, mv, tk, lensInfo) || []; if (boxes.length) labels = labels.filter((sp) => !boxes.some((b) => labelHits(sp, b))); } catch (e) { console.error('lens label boxes failed', e); }
     }
+    stats.marksMs += nowMs() - tl;
     drawLabels(ctx, labels, tk);
+    const ta = nowMs();
     // lens labels (isotach knots, the spread phrase, the H and L) are drawn after the linework too, over the coast and borders
     if (m && D?.implemented && typeof D.labels === 'function' && !low) { try { D.labels(ctx, mv, (lon, lat) => null, tk, lensInfo); } catch (e) { console.error('lens labels failed', e); } }
     if (!low) annotate.draw(ctx, mv, { s, ground, tokens: tk, plan: p, taken: labels, avoid: opts.avoid ?? domAvoid(mv), settle: quality === 'rest' });
+    stats.marksMs += nowMs() - ta;
     stats.composeMs = nowMs() - t0;
     stats.bytes = bytes();
     return { drewField, pending: isPending };
+  }
+
+  /** Is the motion raster for these inputs already in the scene? (opts as for compose; the fit is the one the last prepareMotion chose) */
+  function motionReady(mv, opts) {
+    const { s } = opts, m = data.getManifest(), p = plan(s);
+    if (!m) return true;
+    const f = drawFill(null, mv, s, p, groundFor(s), 'motion', { ...opts, quality: 'motion', readyOnly: true, keepFit: true });
+    return f.ready !== false;
+  }
+  /**
+   * The first half of a motion frame, for a device on which the whole frame costs too much: sample the motion raster for these inputs
+   * (and smooth it up to CSS px) without drawing anything. The compose that follows on the next frame finds it ready.
+   */
+  function prepareMotion(mv, opts) {
+    const { s } = opts, m = data.getManifest();
+    stats.rasterMs = stats.rasterPaintMs = 0; stats.baseMs = 0;
+    if (!m) return false;
+    return drawFill(null, mv, s, plan(s), groundFor(s), 'motion', { ...opts, quality: 'motion', prepareOnly: true }).drew;
   }
 
   /** Run the pending rest raster for up to `budgetMs`. Returns {pending: bool, done: bool}: when done, compose again to show it. */
@@ -469,8 +585,9 @@ export function makeScene() {
   /** Summed byteLength of every cached typed array, ImageData and offscreen canvas (4 bytes a pixel) this scene holds. */
   function bytes() {
     let n = 0;
-    for (const r of rasters.values()) n += r.img.data.byteLength + r.rw * r.rh * 4;
+    for (const r of rasters.values()) n += r.img.data.byteLength + r.rw * r.rh * 4 + (r.mid ? r.mid.width * r.mid.height * 4 : 0);
     for (const l of layers.values()) n += 2 * l.w * l.h * 4;
+    for (const j of layerJobs.values()) n += 2 * j.L.w * j.L.h * 4;
     if (pending) n += pending.job.ownBytes || 0;
     for (const mv of views.values()) {
       for (const M of mv.meshes.values()) n += M.mgi.byteLength + M.mgj.byteLength + M.mok.byteLength + (M.kinds ? M.kinds.byteLength : 0) + planBytes(M);
@@ -482,7 +599,7 @@ export function makeScene() {
     return n;
   }
 
-  function clear() { cancelPending(); bases.clear(); views.clear(); layers.clear(); rasters.clear(); cState.key = ''; cState.iso = null; cState.labels = null; cState.refined = null; stats.bytes = 0; }
-  function clearLayers() { layers.clear(); }
-  return { viewFor, compose, stats, clear, clearLayers, clampXf, stepPending, cancelPending, hasPending, bytes };
+  function clear() { cancelPending(); bases.clear(); views.clear(); layers.clear(); layerJobs.clear(); rasters.clear(); cState.key = ''; cState.iso = null; cState.labels = null; cState.refined = null; cState.paths = null; stats.bytes = 0; }
+  function clearLayers() { layers.clear(); layerJobs.clear(); }
+  return { viewFor, compose, layersReady, motionReady, prepareMotion, stats, clear, clearLayers, clampXf, stepPending, cancelPending, hasPending, bytes };
 }

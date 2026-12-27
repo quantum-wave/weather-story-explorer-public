@@ -1,0 +1,11 @@
+{
+  "id": "brief-18",
+  "file": "site/js/brief/card.js",
+  "find": "if (!i || inner[i - 1].chapter !== b.chapter) groups.push",
+  "replace": "if (i % 3 === 0) groups.push",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "The progress marks stand in fixed groups of three instead of the script's own chapters. S-BRIEF-CARD's 'a group per chapter' must fail."
+}

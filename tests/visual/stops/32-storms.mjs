@@ -5,8 +5,8 @@
 // The pictures judged beside the reference are the RECORDED ECMWF run (19 Nov 2026 00 UTC), the product's default sample: on the
 // synthetic run the heaviest rain sits under the highs, which contradicts the lens' own guide text ("Rain gathers around lows"), and
 // its three to six tidy centres hid the clutter real weather draws. The synthetic frames follow as `synthetic-*`.
-// Owner W4-05. gate:false while the shell's own layout failures stand (W5-03 fails on any ungated stop).
-import { mustBeVisible } from '../lib/steps.mjs';
+// Owner W4-05.
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 import { startServer } from '../../site/lib/server.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -38,15 +38,13 @@ export async function walk(page, inp, { snap }, { T = T_SYNTHETIC, prefix = '' }
 export default {
   id: '32-storms',
   owner: 'W4-05',
-  gate: false,
-  mvpFails: [1, 5],
-  mvpReason: "measured on the MVP shell, not on the lens: the strip's day cells overlap their initials (desktop) and the view-switch buttons are 40 px tall (phone). W3-04/W3-05 own those.",
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls],
   data: 'synthetic-15d', // the fixture with sea-level pressure and rain (the default 'synthetic' has neither); the recorded run is served by the stop itself
   ground: 'paper',
   theme: 'light',
   reference: 'ec_medium-rain-acc.png',
-  allowOverlap: [['#map', '*']],
   async run(page, inp, { snap }) {
     // the recorded run first: the frames the reference is judged beside
     const srv = await startServer({ dataDir: RECORDED });

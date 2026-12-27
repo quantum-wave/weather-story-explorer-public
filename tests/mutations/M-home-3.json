@@ -1,0 +1,11 @@
+{
+  "id": "home-3",
+  "file": "site/js/story/daytable.js",
+  "find": "table.classList.toggle('dt-bands-bare', !roomy);",
+  "replace": "table.classList.toggle('dt-bands-bare', k > 0);",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "The row of a zone's words folds away as the days scroll, and the sheet and the map move with it. S-SHELL's sideways walk must fail."
+}

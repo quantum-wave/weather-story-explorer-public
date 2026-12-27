@@ -1,35 +1,93 @@
-/* Home panel (W3-06): Your week, Trips, People, Places. Loaded by ui/home.js; it only adds to shell.css, keeping its class names. */
+/* Home panel: Your week, Trips, People, Places. Loaded by ui/home.js; it only adds to shell.css, keeping its class names.
+   One sheet: every section is a block between hairlines, a bold name beside its quiet companion, one serif sentence, day columns,
+   then the actions. */
+:root { --home-press: color-mix(in srgb, var(--text) 7%, var(--bg)); --home-rail: var(--hairline); --home-gutter: 24px; }
+:root[data-theme="dark"] { --home-press: color-mix(in srgb, var(--text) 13%, var(--surface)); --home-rail: color-mix(in srgb, var(--text) 24%, var(--surface)); }
+.nowrap { white-space: nowrap; }
+
+/* ---------- blocks ---------- */
+#home-body { padding: 0 0 var(--s6); gap: 0; }
+#home-body > section, #home-body > #sec-notes { padding: 0 var(--home-gutter); }
+#home-body > #sec-notes:empty { display: none; }
+#home-body > section + section, #home-body > #sec-notes + section { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+#home-body > #sec-week { padding-top: 16px; }
 
 /* ---------- targets: 44 px for every action in the panel ---------- */
 #home .link-btn, #home .range-btn, #home .btn, #home .chip { min-height: 44px; }
-#home .link-btn { min-width: 44px; padding-inline: var(--s2); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 13px; }
-#home .link-btn:hover { background: var(--card-active); border-radius: 22px; }
-#home .sec-head { align-items: center; }
-#home .sec-head .link-btn { margin-right: calc(-1 * var(--s2)); }
-.sec-note { margin: 0 0 var(--s2); font: 400 13px/17px var(--font-ui); color: var(--ink-2); }
-.sec-note.stale-head { color: var(--ink); }
+#home .link-btn { min-width: 44px; padding: 0 12px; border-radius: var(--r-chip); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--text-2); font: 600 15px/20px var(--font-ui); white-space: nowrap; transition: background-color 120ms ease-out; }
+#home .link-btn:hover { background: var(--home-press); }
+#home .btn { padding: 0 16px; border: 0; border-radius: var(--r-chip); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--text); font: 600 15px/20px var(--font-ui); white-space: nowrap; transition: background-color 120ms ease-out; }
+#home .btn:hover { background: var(--home-press); }
+#home .sec-head { align-items: center; min-height: 44px; margin: 0; }
+#home .sec-head .link-btn { margin-right: -12px; color: var(--text); }
+#home .sec-title { font: 600 17px/22px var(--font-ui); letter-spacing: -.005em; text-transform: none; color: var(--text); }
+.sec-note { margin: 0; font: 400 13px/18px var(--font-ui); color: var(--text-2); }
+.sec-note.stale-head { margin-top: 4px; color: var(--text); }
 .sec-note.very-stale { font-weight: 600; }
 
-/* ---------- range: 7 days · 10 · 15 ---------- */
-.range { margin: 0 0 var(--s2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
-.range-group { display: inline-flex; border: 1px solid var(--hairline); border-radius: 22px; overflow: hidden; }
-.range-btn { min-width: 44px; padding: 0 var(--s3); background: none; border: 0; border-left: 1px solid var(--hairline); color: var(--ink-2); font: 500 13px/15px var(--font-ui); }
-.range-btn:first-child { border-left: 0; }
-.range-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.range-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; text-decoration-thickness: 1px; }
-.range-note { margin: 0; font: 400 13px/17px var(--font-ui); color: var(--ink-2); }
+/* ---------- the week: name and date, one sentence, seven columns, Play ---------- */
+.lead-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.lead-head .link-btn { flex: none; margin-right: -12px; }
+#home .lead-head .change-btn { color: var(--text); }
+.lead-names { min-width: 0; margin: 0; font: 400 15px/22px var(--font-ui); color: var(--text-2); }
+/* one line: a name too long to share it keeps the date for a screen reader only (home.js fitName) */
+.lead-names, .lead-names > .card-head { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; justify-content: flex-start; gap: 0 8px; height: 22px; }
+.lead-names > .card-head { width: auto; height: 44px; margin: -11px 0; padding: 11px 0; font: inherit; color: inherit; }
+.lead-names .kicker-text { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 17px/22px var(--font-ui); letter-spacing: -.005em; color: var(--text); }
+.lead-names .when { font: 400 15px/22px var(--font-ui); color: var(--text-2); white-space: nowrap; }
+.lead-say { margin-top: 8px; cursor: pointer; }
+.lead-say .summary { margin: 0; font: 500 24px/30px var(--font-serif); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: break-word; }
+/* the steps a longer sentence takes (ui/typefit.js) */
+.lead-say[data-type="2"] .summary { font-size: 20px; line-height: 26px; text-wrap: pretty; }
+.lead-say[data-type="3"] .summary { font-size: 17px; line-height: 20px; text-wrap: pretty; }
+.lead-say[data-type="4"] .summary { font-size: 15px; line-height: 19px; letter-spacing: 0; text-wrap: pretty; }
+.lead-say[data-type="5"] .summary { font-size: 13px; line-height: 16px; letter-spacing: 0; text-wrap: pretty; }
+.lead-say .skeleton.line { height: 24px; margin: 3px 0; }
+#home .week-card { display: block; padding: 0; background: none; border: 0; border-radius: 0; }
+.week-card > .strip-frame, .focus-card > .strip-frame { margin: 8px 0 16px; }
+:is(.week-card, .focus-card) .strip-wrap .skeleton { height: 92px; }
+.play-slot { min-height: 52px; }
+.card-rest { margin-top: 12px; }
+.week-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-top: 12px; }
+#home .week-pick .sec-title { margin: 0; font: 400 15px/20px var(--font-ui); letter-spacing: 0; color: var(--text-2); }
+#home .week-pick .change-btn { margin-right: -12px; color: var(--text); }
 
-/* ---------- cards ---------- */
-.card-head { min-height: 44px; }
+/* ---------- range: 7 days · 10 · 15 ---------- */
+.range { display: contents; }
+.range-group { display: flex; border-radius: var(--r-chip); background: var(--bg); box-shadow: inset 0 0 0 1px var(--hairline); }
+.range-btn { flex: 1 1 auto; min-width: 44px; padding: 0 16px; background: none; border: 0; border-radius: var(--r-chip); color: var(--text-2); font: 500 15px/20px var(--font-ui); white-space: nowrap; }
+@media (min-width: 900px) and (pointer: fine) { #home .range-btn { min-height: 36px; } }
+.range-btn:hover:not(:disabled) { background: var(--home-press); }
+.range-btn[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--text-3); color: var(--text); font-weight: 600; }
+.range-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; text-decoration-thickness: 1px; }
+.range-note { flex: 1 0 100%; margin: 4px 0 0; font: 400 13px/18px var(--font-ui); color: var(--text-2); }
+
+/* ---------- cards: a trip, and the week of a person or place that is open ---------- */
+.card { padding: 0; background: none; border: 0; border-radius: 0; gap: 0; }
+.card.active { background: none; border: 0; }
+#home .stack { gap: 24px; }
+#sec-notes.stack { gap: 12px; }
+.card > .card-head { min-height: 44px; padding-top: 4px; display: flex; flex-direction: column; justify-content: flex-start; }
+@media (min-width: 900px) and (pointer: fine) { #home #sec-trips .sec-head .link-btn { min-height: 36px; } .card > .card-head { min-height: 36px; margin-top: -4px; padding-top: 8px; } .card > .card-head + .strip-frame { margin-top: 4px; } }
+.card:not(.week-card) > .strip-frame { margin: 0 0 8px; }
+.card .kicker { justify-content: flex-start; margin: 0; height: auto; }
+.card .kicker .when { font-size: 15px; }
 .card-words { cursor: pointer; }
-.card .confidence { margin: var(--s1) 0 0; font: 400 13px/17px var(--font-ui); color: var(--ink-2); }
-.card .card-note { margin: var(--s1) 0 0; font: 400 13px/17px var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.card > :is(.card-words, .card-head) .summary { font: 500 19px/25px var(--font-serif); text-wrap: balance; }
+.card .confidence { margin: 4px 0 0; font: 400 13px/18px var(--font-ui); color: var(--text-2); }
+.card .card-note { margin: 0 0 4px; font: 400 13px/18px var(--font-ui); color: var(--text-2); text-wrap: pretty; }
 .card .card-note.end-cell { border-left: 2px solid var(--hairline); padding-left: var(--s2); }
-.card .dayline { font-size: 13px; line-height: 18px; }
-.card.is-loading .strip-wrap .skeleton { height: 96px; }
+#home :is(.card, .focus-card) .sample-tag { margin: 4px 0 0; font: 400 13px/18px var(--font-ui); color: var(--text-2); text-wrap: balance; }
+#home :is(.card, .focus-card) .dayline { margin: 4px 0 0; font: 400 13px/18px var(--font-ui); color: var(--text-2); text-wrap: pretty; }
+.card.is-loading .strip-wrap .skeleton { height: 92px; }
 .card .retry-btn { align-self: flex-start; }
-.card[data-state="too-far"] .summary, .card[data-state="broad"] .summary { font-size: 17px; line-height: 23px; }
-.card .row-btn.trip-edit { align-self: flex-start; margin-left: calc(-1 * var(--s2)); }
+.card .row-btn.trip-edit { align-self: flex-start; margin-left: -12px; }
+/* a notice: quiet, with one button */
+#home .note-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; margin: 20px 0 0; padding: 12px 12px 12px 16px; border: 0; border-radius: var(--r-card); background: var(--bg); }
+#home .note-card p { grid-column: 1; font: 400 13px/18px var(--font-ui); color: var(--text-2); text-wrap: pretty; }
+#home .note-card .title { font-weight: 600; color: var(--text); }
+#home .note-card .actions { grid-column: 2; grid-row: 1 / span 2; }
+#home #sec-week > .note-card { margin-top: 0; }
 /* a finger on a day table pans the panel like anywhere else; home.js steps the sheet only at the scroll edge (never block vertical pan) */
 .strip-wrap { touch-action: pan-x pan-y; }
 .strip-frame { display: grid; grid-template-columns: minmax(0, 1fr); margin: var(--s2) 0 var(--s1); }
@@ -38,44 +96,43 @@
 .strip-wrap.dt-scroll { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; padding-bottom: 4px; }
 /* as wide as its tracks, the empty end track of a table that scrolls included (an empty track adds no scrollable overflow by itself) */
 .daytable { display: grid; align-items: stretch; width: max-content; min-width: 100%; }
-.dt-has-bands .dt-day { padding-top: 8px; }
 /* a band clips its words (clip, not hidden: no scroll container, so the sticky words still follow the table's scroll): words
    wider than a narrow band, even hidden by .dt-band-tight, never widen the table into sideways scroll room */
 .dt-band { grid-row: 1; min-width: 0; overflow: clip; padding: 4px 0; border-top: 1px dashed var(--ink-2); font: 400 12px/16px var(--font-ui); color: var(--ink-2); }
 .dt-band-hatch { border-top: 2px solid var(--hairline); }
 .dt-band + .dt-band { margin-left: 4px; }
 .dt-band-text { position: sticky; left: 0; display: inline-block; padding-left: 8px; white-space: nowrap; }
+/* words that do not fit where the table is scrolled leave the rule alone; the row keeps its height, unless no band can hold its words */
 .dt-band-tight .dt-band-text { visibility: hidden; }
+.dt-bands-bare .dt-band { padding: 0; }
+.dt-bands-bare .dt-band-text { position: absolute; }
 /* the days before the first band: a plain rule in the band row, the solid part of the ruler */
 .dt-lead { grid-row: 1; align-self: start; margin-top: 0; margin-right: 4px; border-top: 1px solid var(--hairline); }
-.dt-day { grid-row: 1; position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 2px; margin: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: center; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 120ms ease-out; }
+.dt-day { grid-row: 1; position: relative; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; padding: 4px 0; margin: 0; border: 0; border-radius: var(--r-input); background: none; color: var(--text); font: inherit; text-align: center; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 120ms ease-out; }
 .dt-has-bands .dt-day { grid-row: 2; }
-/* hairline rules between the days, inset from top and bottom */
-.dt-day + .dt-day::before { content: ''; position: absolute; left: 0; top: 16px; bottom: 16px; border-left: 1px solid var(--hairline); }
-.dt-day:hover { background: var(--card-active); }
-.dt-day.is-active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.dt-day.is-active::before, .dt-day.is-active + .dt-day::before, .dt-day:hover::before, .dt-day:hover + .dt-day::before { border-left-color: transparent; }
+.dt-day:hover { background-color: var(--bg); }
+.dt-day.is-active { background-color: var(--home-press); }
 .strip-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .dt-head { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 .dt-name { font: 600 13px/16px var(--font-ui); white-space: nowrap; }
-.dt-date { font: 400 12px/16px var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.dt-iconbox { display: block; width: 32px; height: 32px; color: var(--ink); }
+.dt-date { font: 400 13px/16px var(--font-ui); color: var(--text-2); white-space: nowrap; }
+.daytable[data-tight] .dt-date { letter-spacing: -.045em; } /* a gap between one date and the next at 44 px a day */
+.dt-iconbox { display: block; width: 32px; height: 32px; margin: 2px 0; color: var(--text); }
 .dt-icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dt-icon .dt-fill { fill: color-mix(in srgb, currentColor 16%, transparent); }
 .dt-icon .dt-thin { stroke-width: 1; opacity: .55; }
 .dt-icon-unsure circle { fill: currentColor; }
-.dt-temps { display: flex; flex-direction: column; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
-.dt-hi { font: 600 20px/24px var(--font-ui); }
-.dt-lo { font: 400 14px/20px var(--font-ui); color: var(--ink-2); }
-.dt-aloft { margin-top: 4px; font: 400 12px/16px var(--font-ui); color: var(--ink-2); }
-.dt-rain { display: inline-flex; align-items: center; gap: 2px; min-height: 16px; font: 500 12px/16px var(--font-ui); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dt-drop { fill: currentColor; }
+.dt-temps { display: flex; flex-direction: column; align-items: center; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+.dt-hi { font: 600 15px/18px var(--font-ui); }
+.dt-lo { font: 400 13px/16px var(--font-ui); color: var(--text-2); }
+.dt-aloft { font: 400 13px/16px var(--font-ui); color: var(--text-2); }
+.dt-rain { min-height: 16px; font: 500 13px/16px var(--font-ui); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* how sure the timing is: three dots, filled to the day's confidence (high 3, medium 2, low 1); none for pattern only or a sample */
-.dt-sure { display: flex; gap: 4px; height: 6px; }
+.dt-sure { display: flex; gap: 4px; height: 6px; margin: 4px 0 2px; }
 .dt-sure i { width: 6px; height: 6px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--ink-2); }
 .dt-sure i.on { background: var(--ink-2); }
-/* the passed part of today: the grey part of a thin bar across the top of its column */
-.dt-passed { position: absolute; top: 4px; left: 12px; right: 12px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
+/* the passed part of today: the grey part of a thin bar on the top edge of its column */
+.dt-passed { position: absolute; top: 0; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
 .dt-passed i { display: block; height: 100%; background: var(--ink-2); opacity: .55; }
 /* less certain days look it: icons fade with the confidence, and the later zones carry the timeline's textures (never on the words) */
 .dt-day[data-level="medium"] .dt-iconbox { opacity: .85; }
@@ -85,40 +142,93 @@
 .dt-day.dt-hatch { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 9%, transparent) 0 1px, transparent 1px 8px); }
 /* rows no column fills are left out: a run without rain, a sample that claims no confidence, days without temperatures */
 .dt-no-rain .dt-rain, .dt-no-sure .dt-sure, .dt-no-temps .dt-temps { display: none; }
-@media (prefers-reduced-motion: reduce) { .dt-day { transition: none; } }
+/* shell.css's reduced-motion rule gives every property a very short transition, so a size read in the same frame is the old one. What is measured
+   to choose its type step or its resting height has none. */
+@media (prefers-reduced-motion: reduce) { .lead-names *, .lead-say, .lead-say *, .focus-card, .focus-card * { transition: none !important; } .dt-day { transition: none; } }
 
 /* ---------- trips: an ended trip is one muted row ---------- */
-.trip-over { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); color: var(--ink-2); border: 1px dashed var(--hairline); border-radius: var(--r-card); }
-.trip-over-text { font: 400 13px/17px var(--font-ui); min-width: 0; }
-.trip-over .link-btn { margin-right: calc(-1 * var(--s2)); }
+.trip-over { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; color: var(--text-2); }
+.trip-over-text { font: 400 15px/20px var(--font-ui); min-width: 0; }
+.trip-over .link-btn { margin-right: -12px; }
 
 /* ---------- people and places ---------- */
-.empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
-.empty-text { font: 400 15px/21px var(--font-serif); }
-.empty-add { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--hairline); border-radius: 22px; color: var(--ink); font: 600 13px/15px var(--font-ui); }
-button.empty:hover .empty-add { border-color: var(--ink-2); }
-.not-saved { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s3); margin-bottom: var(--s3); border: 1px solid var(--hairline); border-left: 3px solid var(--ink-2); border-radius: 6px; background: var(--card); }
-.not-saved p { margin: 0; font: 400 13px/17px var(--font-ui); }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 0; border: 0; border-radius: 0; }
+.empty-text { font: 400 15px/20px var(--font-ui); color: var(--text-2); }
+.empty-add { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: var(--r-chip); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--text); font: 600 15px/20px var(--font-ui); }
+button.empty:hover .empty-add { background: var(--home-press); }
+.not-saved { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s3); margin-bottom: var(--s3); border-radius: var(--r-card); background: var(--bg); }
+.not-saved p { margin: 0; font: 400 13px/18px var(--font-ui); }
+.person { padding: 2px 0; }
 .person-row { min-height: 44px; }
-.person-main { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; row-gap: 0; }
+.person-main { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; row-gap: 0; padding: 0; align-content: center; }
 .person-main .dot { align-self: center; flex: none; }
-.person-name { flex: 0 1 auto; max-width: 100%; }
-.person-sub { flex: 1 1 auto; min-width: 0; }
-.person-why { margin: 0 0 var(--s2); padding-left: calc(10px + var(--s2)); font: 400 13px/17px var(--font-ui); color: var(--ink); }
-#sec-places .person-why { padding-left: 0; }
-.person .row-btn { flex: none; }
+.person-main .dot.none { display: none; }
+.person-name { flex: 0 1 auto; max-width: 100%; font: 600 15px/20px var(--font-ui); }
+.person-sub { flex: 0 1 auto; min-width: 0; font: 400 15px/20px var(--font-ui); color: var(--text-2); }
+.person-why { margin: 0; font: 400 15px/20px var(--font-ui); color: var(--text); white-space: normal; }
+/* the reason stands right under the name, which sits at the foot of its 44 px target, so a person is one quiet pair of lines */
+.person-row:has(+ .person-why) :is(.person-main, .row-btn) { align-content: end; align-items: flex-end; padding-block: 0 2px; }
+.person-row + .person-why { margin: 0; }
+.person .row-btn { flex: none; margin-right: -12px; }
+.person .card { margin: 0; }
+
+/* ---------- adding, the pins and the help ---------- */
+#home :is(.pn-card) { padding: 0; border: 0; background: none; border-radius: 0; }
+#home details.help { font: 400 15px/20px var(--font-ui); color: var(--text-2); }
+#home details.help summary { color: var(--text); font-weight: 600; }
+#home details.help p { margin: 8px 0 0; }
+
+/* ---------- the resting sheet's block (#focus-card) ---------- */
+.focus-card { padding: 0; }
+#home[data-focus="link"] .focus-card { padding: 16px var(--home-gutter) 24px; border-bottom: 1px solid var(--hairline); }
 
 /* ---------- the phone sheet ---------- */
 @media (max-width: 899px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  #home-body { padding-inline: 0; }
-  #home-body > section, #home-body > #sec-notes { padding-inline: var(--s4); }
-  /* cards run edge to edge (their tint and rules), their text keeps the 16 px gutter */
-  #sec-week .card, #sec-trips .card, .person .card { border-inline: 0; border-radius: 0; margin-inline: calc(-1 * var(--s4)); padding-inline: var(--s4); }
-  /* the day table keeps the card's 16 px text column (358 px on a 390 px phone: five 66.8 px columns and the edge of the sixth) */
-  /* the peek: the sentence is never clamped and the whole peek stays under 180 px (the 44 px handle, the place, the sentence) */
-  #app[data-snap="peek"] .focus-card .summary { display: block; -webkit-line-clamp: unset; overflow: visible; font-size: 17px; line-height: 22px; }
-  #app[data-snap="peek"] .focus-card .dayline { display: none; }
-  #app[data-snap="peek"] .focus-card .kicker { margin-bottom: 2px; }
-  /* half and full: the same place's card is the first card below, so the focus block is shown once (UX-19) */
-  #app:not([data-snap="peek"]) #home[data-dup="1"] .focus-card { display: none; }
+  :root { --home-gutter: 16px; }
+  #home-body { padding-top: 0; }
+  #home { box-shadow: 0 -4px 12px color-mix(in srgb, var(--text) 9%, transparent); }
+  .lead-say { margin-top: -4px; }
+  .week-pick { margin-top: 0; }
+  .lead-names > .card-head { margin: -17px 0 -5px; padding: 17px 0 5px; } /* its 44 px end where the sentence begins */
+  .card-rest { margin-top: 20px; }
+  #home .range-group { flex: 1 0 100%; }
+  #home .card-rest .sample-tag { margin-top: 12px; }
+  #home .card-rest .confidence + .sample-tag { margin-top: 4px; }
+}
+@media (max-width: 899px) and (not ((orientation: landscape) and (max-height: 500px))) {
+  /* The handle lies over the first row: the grabber on the sheet's edge, the words at the right, and the whole row takes the tap or
+     the drag. The row itself (the place and its date) belongs to the block under it. */
+  .sheet-handle { position: absolute; z-index: 2; top: 0; left: 0; right: 0; width: auto; height: 50px; display: block; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  .sheet-handle .sh-bar { position: absolute; top: 7px; left: 50%; margin-left: -18px; background: var(--home-rail); }
+  .sheet-handle .sh-label { position: absolute; right: 4px; top: 16px; padding: 8px 12px 6px; border-radius: var(--r-chip); font: 600 15px/20px var(--font-ui); letter-spacing: 0; color: var(--text); transition: background-color 120ms ease-out; }
+  .sheet-handle:hover .sh-label { background: var(--home-press); }
+  .sheet-handle:focus-visible { outline-offset: -3px; }
+  .focus-card, #home[data-focus="link"] .focus-card { display: block; padding: 12px 16px 16px; border: 0; }
+  .focus-card .lead-head { padding-right: 96px; }
+  .focus-card > [data-skeleton] { padding-top: 44px; } /* the first load's bars stand under the row that "Show more" lies over */
+  .focus-card .play-slot { margin: 0; }
+  /* at rest: the lead block alone, and the days pass a vertical drag on to the sheet */
+  #app[data-snap="peek"] .home-body { display: flex; overflow: hidden; }
+  #app[data-snap="peek"] #home[data-dup="1"] .week-card > :is(.lead-head, .lead-say, .strip-frame, .play-slot) { display: none; }
+  #app[data-snap="peek"] #home[data-dup="1"] .card-rest { margin-top: 0; }
+  #app[data-snap="peek"] .lead-more { display: none; }
+  /* a short phone rests on less (ui/layout.js REST_STEPS): first without the highs and lows, then without the week */
+  #app[data-snap="peek"] .focus-card[data-rest="days"] :is(.dt-hi, .dt-lo) { display: none; }
+  #app[data-snap="peek"] .focus-card[data-rest="play"] .strip-frame { display: none; }
+  #app[data-snap="peek"] .focus-card[data-rest="play"] .play-slot { margin-top: 12px; }
+  #app[data-snap="peek"] .focus-card .strip-wrap { touch-action: none; }
+  #app[data-snap="peek"] .focus-card .strip-wrap.dt-scroll { touch-action: pan-x; }
+  /* above it: the name stays while the panel scrolls; another place keeps its sentence and day line over the panel */
+  #app:not([data-snap="peek"]) .focus-card { padding-bottom: 12px; }
+  #app:not([data-snap="peek"]) .focus-card :is(.strip-frame, .play-slot) { display: none; }
+  #app:not([data-snap="peek"]) #home[data-dup="1"] .focus-card { padding-bottom: 0; }
+  #app:not([data-snap="peek"]) #home[data-dup="1"] .focus-card :is(.lead-say, .lead-more) { display: none; }
+  #home[data-dup="1"] .week-card > .lead-head { display: none; }
+  #home[data-dup="1"] #home-body > #sec-week { padding-top: 0; }
+}
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  /* a phone on its side has no resting sheet: the panel is the strip down the left edge */
+  .focus-card { display: none; }
+  #home:not([data-dup="1"]) .focus-card { display: block; flex: none; padding: 12px 16px; border-bottom: 1px solid var(--hairline); }
+  #home:not([data-dup="1"], [data-focus="link"]) .focus-card :is(.strip-frame, .play-slot) { display: none; }
 }

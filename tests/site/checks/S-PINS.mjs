@@ -4,6 +4,7 @@
 // panel and press-and-hold, mounted into a test container so it does not depend on the shell's layout.
 import fs from 'node:fs';
 import { artifactPath } from '../lib/artifacts.mjs';
+import { still } from '../lib/input.mjs';
 export const id = 'S-PINS';
 export const tier = 'full';
 export const freshProfile = true;
@@ -49,12 +50,14 @@ export async function run({ page, baseUrl, assert }) {
   // 2. Group chip in the toast; 44 px targets; toast inside the phone viewport, measured at rest (after its 200 ms pn-rise,
   // whose translateY(8px) start would otherwise put a bottom-placed toast up to 8 px past the edge for one sample)
   await page.waitFor(`(() => { const t = document.querySelector('.pn-toast'); return !!t && t.getAnimations().every((a) => a.playState !== 'running'); })()`, { timeout: 3000 });
+  await still(page, '.pn-toast'); // measured at rest, not while it slides in
   const geo = await page.eval(`(() => {
     const t = document.querySelector('.pn-toast').getBoundingClientRect();
     const small = [...document.querySelectorAll('.pn-toast button, .pn-toast .pn-chip, #pn-test button')].filter((b) => b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 43.5).map((b) => b.textContent);
-    return { inside: t.left >= 0 && t.right <= innerWidth && t.bottom <= innerHeight && t.top >= 0, small, chips: [...document.querySelectorAll('.pn-toast .pn-chip')].map((c) => c.textContent) };
+    const o = document.getElementById('toasts'), hr = o.getBoundingClientRect(), hs = getComputedStyle(o);
+    return { box: [t.left, t.top, t.right, t.bottom].map(Math.round), host: [hr.left, hr.top, hr.right, hr.bottom].map(Math.round), pos: hs.position + ' ' + o.style.cssText, vp: [innerWidth, innerHeight], inside: t.left >= 0 && t.right <= innerWidth && t.bottom <= innerHeight && t.top >= 0, small, chips: [...document.querySelectorAll('.pn-toast .pn-chip')].map((c) => c.textContent) };
   })()`);
-  assert.ok(geo.inside, 'toast fits a 375 px viewport');
+  assert.ok(geo.inside, 'toast fits a 375 px viewport: ' + JSON.stringify(geo));
   assert.deepEqual(geo.small, [], 'every button is at least 44 px tall: ' + geo.small);
   assert.deepEqual(geo.chips, [], 'the group is chosen in the sheet, not in the toast');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.pn-toast button')].map((b) => b.textContent)`), ['Edit', 'Undo']);

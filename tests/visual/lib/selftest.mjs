@@ -9,18 +9,43 @@ import { fileURLToPath } from 'node:url';
 import { Browser } from '../../site/lib/cdp.mjs';
 import { artifactsDir } from '../../site/lib/artifacts.mjs';
 import { runLayoutAssertions } from './layout-assert.mjs';
-import { runTour } from './tour.mjs';
+import { runTour, loadStops, ALWAYS_OVER } from './tour.mjs';
+import briefCard from '../stops/60-brief-card.mjs';
+import { PROBE, staticProblems, coverageProblems, REQUIRED_STOPS, REQUIRED_TAGS } from './coverage.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} visual selftest: ${name}${ok ? '' : '  ' + extra}`); if (!ok) failed++; };
 const data = (body, css = '') => 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px/20px system-ui;background:#fff;color:#111}${css}</style>${body}`);
 
+// two absolutely placed texts on one line, the second `gap` px after the first (measured in the page, so the font does not matter)
+const labels = (gap) => data(`<span id=a style="position:absolute;left:20px;top:40px;white-space:nowrap">Mon 23</span><span id=b style="position:absolute;top:40px;white-space:nowrap">Wed 25</span><script>const ra=document.getElementById('a').getBoundingClientRect();document.getElementById('b').style.left=(ra.right+${gap})+'px'</script>`);
+// a nowrap text in an overflow:hidden box that is `room` px wider than the text
+const nowrapIn = (room) => data(`<div id=c style="overflow:hidden;white-space:nowrap;display:inline-block">A line that cannot rewrap</div><script>const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);c.style.width=(r.getBoundingClientRect().width+${room})+'px'</script>`);
+
+// the phone sheet's top row: a name of some length, the handle's box over the whole row and its words at the end; `down` moves the handle over the sentence
+const sheetRow = (name, down = 0) => data(`<div class=lead-head style="position:absolute;left:16px;top:12px;height:44px;line-height:44px;white-space:nowrap"><h2 class=lead-names style="margin:0;font:inherit"><span>${name}</span></h2></div><p id=say style="position:absolute;left:16px;top:64px;margin:0">Rain through Tuesday</p>
+  <button id=sheet-handle type=button style="position:absolute;left:0;top:${down}px;width:390px;height:${50}px;background:none;border:0;padding:0"><span class=sh-label style="position:absolute;right:16px;top:24px">Show more</span></button>`);
+// the Briefing card's two sentences, their boxes 12 px into each other, at a type step
+const linesAt = (step) => data(`<section data-type=${step}><p class=brief-line id=l1 style="position:absolute;left:20px;top:40px;margin:0">The first sentence of the card</p><p class=brief-line id=l2 style="position:absolute;left:20px;top:48px;margin:0">The second, 12 px into it</p></section>`);
+
 const CASES = [
   // [name, html, opts, expected failing assertions, text the first offender must mention]
   ['a clean page has no offenders', data(`<h1 style="font-size:24px">Title</h1><button style="width:48px;height:48px">A</button><p>Plain text that wraps normally in its box.</p><div id=sc style="width:100px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:300px">scrolls</span></div>`), { phone: true, scrollers: ['#sc'] }, []],
   ['1 overlap: two texts that intersect', data(`<p id=a style="position:absolute;left:20px;top:40px;margin:0">First line of text</p><p id=b style="position:absolute;left:30px;top:44px;margin:0">Second line over it</p>`), {}, [1], '#a'],
+  ...[0, 2, 3].map((gap) => [`1 overlap (4 px slack): two labels ${gap} px apart on one line fail`, labels(gap), {}, [1], '#a']),
+  ['1 overlap (4 px slack): labels 1 px apart horizontally but on different lines (a corner, 11 px lower) are not one line and pass', data(`<span id=a style="position:absolute;left:20px;top:40px;white-space:nowrap;line-height:16px">0</span><span id=b style="position:absolute;top:51px;white-space:nowrap;line-height:16px">0</span><script>const ra=document.getElementById('a').getBoundingClientRect();document.getElementById('b').style.left=(ra.right+1)+'px'</script>`), {}, []],
+  ['1 overlap (4 px slack): two labels 5 px apart on one line pass', labels(5), {}, []],
+  ['1 overlap (4 px slack): inline words in one HTML block do not collide, they wrap', data(`<p style="margin:0"><b id=a>Bold</b>word <i id=b>italic</i></p>`), {}, []],
+  ['1 overlap (4 px slack): an allowOverlap pair is exempt from the slack too', labels(0), { allowOverlap: [['#a', '#b']] }, []],
+  ['4 clipped (4 px slack): nowrap text 2 px inside the edge that clips it fails', nowrapIn(2), {}, [4], '#c'],
+  ['4 clipped (4 px slack): nowrap text 8 px inside the edge that clips it passes', nowrapIn(8), {}, []],
   ['1 overlap: a declared allowOverlap pair is not flagged', data(`<p id=a style="position:absolute;left:20px;top:40px;margin:0">First line of text</p><p id=b style="position:absolute;left:30px;top:44px;margin:0">Second line over it</p>`), { allowOverlap: [['#a', '#b']] }, []],
+  ['1 overlap, the sheet handle: its box over a short name passes', sheetRow('San Francisco'), { allowOverlap: ALWAYS_OVER }, []],
+  ['1 overlap, the sheet handle: "Show more" over a long name is reported', sheetRow('Llanfairpwllgwyngyll and the villages by the strait'), { allowOverlap: ALWAYS_OVER }, [1], 'lead-names'],
+  ['1 overlap, the sheet handle: its box over the sentence is reported', sheetRow('San Francisco', 30), { allowOverlap: ALWAYS_OVER }, [1], '#say'],
+  ['1 overlap, the Briefing card: two sentences 12 px into each other at type step 5 are reported', linesAt(5), { allowOverlap: briefCard.allowOverlap }, [1], '#l1'],
+  ['1 overlap, the Briefing card: at type step 6 they run on as one paragraph and pass', linesAt(6), { allowOverlap: briefCard.allowOverlap }, []],
   ['1 overlap: a button containing its text is not flagged', data(`<button style="width:120px;height:44px">Contained label</button>`), {}, []],
   ['2 hscroll: scrollWidth beyond clientWidth', data(`<div id=sc style="width:100px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:300px">x</span></div>`), {}, [2], '#sc'],
   ['2 hscroll: a declared scroller is not flagged', data(`<div id=sc style="width:100px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:300px">x</span></div>`), { scrollers: ['#sc'] }, []],
@@ -102,6 +127,47 @@ async function tourCases() {
   fs.rmSync(base, { recursive: true, force: true });
 }
 
-try { await layoutCases(); await tourCases(); } catch (e) { console.log('FAIL visual selftest: crashed: ' + (e?.stack || e)); failed++; }
+
+// W5-03: the completeness gate proves it can fail. Pure cases on the two functions, a probe case in a real page, then the real tree.
+async function completenessCases() {
+  const stop = (id, o = {}) => ({ id, owner: 'T', gate: true, viewports: ['phone', 'desktop'], ...o });
+  const req = ['a', 'b'];
+  check('completeness: gated stops that are all present pass', staticProblems([stop('a'), stop('b')], req).length === 0, JSON.stringify(staticProblems([stop('a'), stop('b')], req)));
+  const ungated = staticProblems([stop('a'), stop('b', { gate: false, mvpReason: 'x' })], req);
+  check('completeness: an ungated stop fails it, naming the stop', ungated.length === 1 && /stop b is not gated/.test(ungated[0]), JSON.stringify(ungated));
+  const removed = staticProblems([stop('a')], req);
+  check('completeness: a removed stop fails it, naming the stop', removed.length === 1 && /stop b is required but is not in the tour/.test(removed[0]), JSON.stringify(removed));
+  const extra = staticProblems([stop('a'), stop('b'), stop('c')], req);
+  check('completeness: a stop missing from REQUIRED_STOPS fails it (so it cannot be dropped silently later)', extra.length === 1 && /stop c is not in REQUIRED_STOPS/.test(extra[0]), JSON.stringify(extra));
+  const oneSize = staticProblems([stop('a'), stop('b', { viewports: ['phone'] })], req);
+  check('completeness: a stop that skips the desktop without a reason fails it', oneSize.length === 1 && /does not run at desktop/.test(oneSize[0]), JSON.stringify(oneSize));
+  const need = [{ tag: 'view:np', viewports: ['phone', 'desktop'] }, { tag: 'sheet:half', viewports: ['phone'] }];
+  const fr = (viewport, tags, o = {}) => ({ gate: true, viewport, tags, ...o });
+  const full = [fr('phone', ['view:np', 'sheet:half']), fr('desktop', ['view:np'])];
+  check('coverage: every tag seen where it is asked for passes', coverageProblems(full, need).length === 0, JSON.stringify(coverageProblems(full, need)));
+  const noDesk = coverageProblems([fr('phone', ['view:np', 'sheet:half'])], need);
+  check('coverage: a tag unseen at one size fails it, naming the tag and the size', noDesk.length === 1 && /"view:np" at desktop/.test(noDesk[0]), JSON.stringify(noDesk));
+  const noSheet = coverageProblems([fr('phone', ['view:np']), fr('desktop', ['view:np', 'sheet:half'])], need);
+  check('coverage: a tag seen only at a size that is not asked for does not count', noSheet.length === 1 && /"sheet:half" at phone/.test(noSheet[0]), JSON.stringify(noSheet));
+  const ungatedFrame = coverageProblems([fr('phone', ['view:np', 'sheet:half']), fr('desktop', ['view:np'], { gate: false })], need);
+  check('coverage: an ungated frame does not count', ungatedFrame.length === 1 && /"view:np" at desktop/.test(ungatedFrame[0]), JSON.stringify(ungatedFrame));
+  const errFrame = coverageProblems([fr('phone', ['view:np', 'sheet:half']), fr('desktop', ['view:np'], { error: 'boom' })], need);
+  check('coverage: a frame from a stop that failed to run does not count', errFrame.length === 1, JSON.stringify(errFrame));
+  check('coverage: the required list names both themes, both grounds, every view and every lens at both sizes', ['theme:dark', 'theme:light', 'ground:paper', 'ground:night', 'view:np', 'view:wm', 'lens:z', 'lens:c', 'look:dark+night'].every((t) => ['phone', 'desktop'].every((v) => REQUIRED_TAGS.some((r) => r.tag === t && r.viewports.includes(v)))));
+  // the probe reads the page, not the stop: the store says lens j, the legend on screen says z, and the probe reports z
+  const b = await Browser.launch({ baseUrl: 'http://127.0.0.1:1/' });
+  try {
+    const page = await b.newPage();
+    await page.goto(data(`<div id=map-legend data-lens=z data-ground=night></div><div id=app></div><script>window.__wse={store:{get:()=>({view:'gl',lens:'j',sheet:'half',ground:'paper',expanded:true})}};document.documentElement.dataset.theme='dark'</script>`));
+    const t = await page.eval(PROBE);
+    check('probe: the tags come from what the page shows (legend lens and ground beat the store)', t.includes('lens:z') && !t.includes('lens:j') && t.includes('ground:night') && t.includes('look:dark+night') && t.includes('view:gl') && t.includes('sheet:half') && t.includes('layout:expanded'), JSON.stringify(t));
+  } finally { await b.close(); }
+  // the real tree: every stop on disk is gated and present
+  const real = staticProblems(await loadStops(path.join(here, '..', 'stops')));
+  check('the tour as it stands: every stop is gated, present, listed and runs at both sizes', real.length === 0, JSON.stringify(real));
+  check('REQUIRED_STOPS has no duplicates', new Set(REQUIRED_STOPS).size === REQUIRED_STOPS.length);
+}
+
+try { await completenessCases(); await layoutCases(); await tourCases(); } catch (e) { console.log('FAIL visual selftest: crashed: ' + (e?.stack || e)); failed++; }
 console.log(failed ? `VISUAL SELFTEST: ${failed} failed` : 'VISUAL SELFTEST: all passed');
 process.exit(failed ? 1 : 0);

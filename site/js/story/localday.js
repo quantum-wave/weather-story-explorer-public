@@ -20,6 +20,9 @@ export function localDate(ms, offMin) {
   return new Date(ms + offMin * MIN).toISOString().slice(0, 10);
 }
 
+/** Whether two instants fall on one calendar day at a longitude: the clock every card's days run on (index.js buildDays), a trip's included. */
+export const sameLocalDay = (a, b, lon) => localDate(a, offsetMinutes(lon)) === localDate(b, offsetMinutes(lon));
+
 /** Epoch ms of the local midnight that starts the local day containing `ms`. */
 export function dayStartMs(ms, offMin) {
   const off = offMin * MIN;

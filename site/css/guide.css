@@ -74,6 +74,7 @@
 /* ---- the coach: one hint at a time, never over the legend, the timeline or the map tools ---- */
 .coach { position: absolute; left: 0; top: 0; z-index: 7; box-sizing: border-box; width: max-content; max-width: min(260px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 0; padding: 10px 12px 2px; background: var(--g-text); color: var(--g-surface); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-size: 14px; line-height: 19px; pointer-events: none; animation: coach-in 220ms ease-out both; }
 .coach[data-still] { animation: none; }
+.coach:not([data-placed]) { visibility: hidden; } /* never drawn at the stage origin, over the map tools, before the placer has found a clear spot */
 .coach p { margin: 0; font-weight: 500; }
 .coach-skip { pointer-events: auto; align-self: flex-start; min-height: 44px; margin: 0 0 0 -4px; padding: 0 4px; background: none; border: 0; color: inherit; opacity: 0.78; font: 500 13px/18px var(--font-ui, system-ui, sans-serif); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .coach .coach-skip:focus-visible { outline-color: var(--g-surface); }

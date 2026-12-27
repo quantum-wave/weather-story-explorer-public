@@ -11,13 +11,11 @@ const PAGE = fs.readFileSync(path.join(here, '..', '..', 'site', 'pages', 'brief
 export default {
   id: '60-brief-card',
   owner: 'C1-03',
-  gate: false,
+  gate: true,
   hash: 'css/tokens.css',
-  mvpFails: [],
-  mvpReason: 'component page: the card is the only content, and it lies over a bare stage by design',
   viewports: ['phone', 'desktop'],
   data: 'synthetic',
-  allowOverlap: [['#stage', '*'], ['#fake-timeline', '*']], // the stage stands in for the map and the bar for the timeline
+  allowOverlap: [['[data-type="6"] .brief-line', '[data-type="6"] .brief-line']], // at the last type step, and only there, the two sentences run on as one paragraph, so the boxes of their wrapped lines cross
   async run(page, inp, { snap }) {
     await page.eval(`(() => { document.open(); document.write(${JSON.stringify(PAGE)}); document.close(); })()`);
     await page.waitFor('window.__briefReady === true', { timeout: 15000 });

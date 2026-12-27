@@ -13,8 +13,7 @@ export default {
   data: 'recorded',
   ground: 'paper',
   theme: 'light',
-  allowOverlap: [['#map', '*'], ['rect.strip-day', 'svg.strip text'], ['rect.strip-end', 'svg.strip text']], // the week strip behind the sheet is W3-06's: its label-over-cell overlap is its own stop's allowance (30-home)
-  allowTarget: ['#map-legend .mlg-toggle', '#map-legend .mlg-what'], // the 36 px legend row is W3-11's (10-shell allows it too)
+  allowOverlap: [['#map', '*']],
   scrollers: ['.wse-sheet-body'],
   async run(page, inp, { snap }) {
     await page.eval(`localStorage.setItem('wse.v1.prefs', JSON.stringify({ coachSeen: ['drag', 'play', 'tap'] }))`);

@@ -1,0 +1,11 @@
+{
+ "id": "gaz-1",
+ "file": "site/geo/places-extra.json",
+ "find": "\"id\": \"x-north-lake-tahoe\", \"name\": \"North Lake Tahoe\"",
+ "replace": "\"id\": \"x-north-lake-tahoe\", \"name\": \"North Lake Tahoe Basin\"",
+ "checks": [
+  "unit:wp5.gazetteer.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W2-02 gazetteer: North Lake Tahoe renamed, so the place picker no longer finds it by that name (Josh point 2). Killed by the gazetteer search test."
+}

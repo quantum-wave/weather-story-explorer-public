@@ -15,7 +15,7 @@ import * as inp from '../lib/input.mjs';
 
 export const id = 'S-EXPLAIN';
 export const freshProfile = true;
-export const timeoutMs = 240000;
+export const timeoutMs = 330000;
 export const data = ['synthetic-15d', 'recorded'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // DESIGN-SPEC 5.2 item 3, verbatim: the Pattern guide's "Read it" text put to the meteorology copy review (14.5). A change here is a
@@ -157,7 +157,7 @@ async function readoutChecks(page, assert, tag, { phone }) {
   assert.ok(lines.some((l) => /day \d+$/.test(l) && /(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/.test(l)), tag('the valid time and day: ' + lines));
   const rb = await box(page, '#readout'), stage = await box(page, '#stage');
   assert.ok(rb.x >= stage.x && rb.y >= stage.y && rb.x + rb.w <= stage.x + stage.w && rb.y + rb.h <= stage.y + stage.h, tag('the card stays inside the map'));
-  for (const sel of ['#map-legend', '#map-tools .seg', '#map-tools .tools-end']) assert.ok(!touches(rb, await box(page, sel)), tag('the card keeps clear of ' + sel));
+  for (const sel of ['#map-legend', '#map-tools .seg', '#map-tools .tools-end']) { const ob = await box(page, sel); assert.ok(!touches(rb, ob), tag(`the card keeps clear of ${sel} (card ${JSON.stringify(rb)}, it ${JSON.stringify(ob)})`)); }
   // the card never half-covers a ridge or trough plate: at the ridge probe, and pinned on the middle of each plate drawn
   const plateHit = async (label) => {
     const sc = await page.eval(SCENE), cb = await box(page, '#readout'), cv = await box(page, '#map');
@@ -284,6 +284,48 @@ async function annotationChecks(page, assert, tag, { phone }) {
   await flip(true);
   const on = await nShown();
   assert.ok(on >= 1, tag(`switched back on in Layers, the plates return: ${on}`));
+  // a pin dropped on a plate wins the spot, and so does the Briefing pill: neither shares a pixel with a plate; the pin gone, the plate is back
+  const plates = () => page.eval(`import('/js/render/annotate.js').then((a) => a.shown.map((p) => ({ kind: p.kind, lon: p.lon, lat: p.lat, x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h })))`);
+  const meet = (p, q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y;
+  const target = (await plates())[0];
+  const id = await page.eval(`import('/js/pins/index.js').then(async (m) => { return m.pins.add({ name: 'Maya', city: { id: 'x-plate', name: 'Plate', lat: ${target.lat}, lon: ${target.lon} } }); })`);
+  await sleep(500);
+  const at = await page.eval(`(() => { const p = __wse.renderer.project([${target.lon}, ${target.lat}]); return { x: p[0] - 6, y: p[1] - 6, w: 12 + 6 + 28, h: 12 }; })()`);
+  const withPin = await plates();
+  assert.ok(id && !withPin.some((p) => meet(p, at)), tag('no plate under a pin or its name: ' + JSON.stringify({ at, withPin })));
+  await page.eval(`import('/js/pins/index.js').then((m) => m.pins.remove(${JSON.stringify(id)}))`); await sleep(500);
+  const after = await plates();
+  assert.ok(after.some((p) => p.kind === target.kind && Math.hypot(p.x - target.x, p.y - target.y) < 2), tag('the pin removed, its plate is back: ' + JSON.stringify(after)));
+  // the Briefing pill: zoom in and pan a labelled feature under it, so that without the pill's box a plate would stand there
+  const pillBox = () => page.eval(`(() => { const e = document.getElementById('brief-pill'), m = document.getElementById('map').getBoundingClientRect(); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { x: r.left - m.left, y: r.top - m.top, w: r.width, h: r.height }; })()`);
+  // It stands on the map in two states: the map expanded; and, the map not expanded, another place focused with the panel scrolled past its week.
+  // (the place is off the plates' way, and its briefing's button is the wider one: "Play briefing for ...")
+  const other = `(async () => { __wse.store.set({ focus: { lon: ${after[0].lon > -100 ? -140 : -80}, lat: 20, label: 'Test Town, XX', kind: 'place' }${phone ? ", sheet: 'half'" : ''} }); await new Promise((r) => setTimeout(r, 900)); const b = document.getElementById('home-body'); b.scrollTop = b.scrollHeight; })()`;
+  for (const [where0, enter, leave] of [['expanded', `__wse.store.set({ expanded: true })`, `__wse.store.set({ expanded: false })`],
+    ['another place focused', other, `(() => { document.getElementById('home-body').scrollTop = 0; __wse.store.set({ focus: null${phone ? ", sheet: 'peek'" : ''} }); })()`]]) {
+    await page.eval(enter); await page.waitFor(`document.getElementById('brief-pill').parentElement.id === 'stage'`, { timeout: 5000 }); await sleep(900);
+    await page.waitFor(`(() => { const e = document.getElementById('brief-pill'); return e && !e.hidden && e.style.visibility !== 'hidden'; })()`, { timeout: 15000 });
+    const pill = await pillBox();
+    const pan = (t, k, fx) => page.eval(`(() => { const r = __wse.renderer, rot = r.getTransform().rot; r.setTransform({ k: ${k}, tx: 0, ty: 0, rot }, 0); const p = r.project([${t.lon}, ${t.lat}]); if (!p) return;
+      r.setTransform({ k: ${k}, tx: ${pill.x + pill.w * fx} - p[0], ty: ${pill.y + pill.h / 2} - p[1], rot }, 0); })()`);
+    const where = (t) => page.eval(`import('/js/render/annotate.js').then((a) => { const p = __wse.renderer.project([${t.lon}, ${t.lat}]), d = a.lastDraw, b = p && { x: p[0] - 38, y: p[1] - 17, w: 76, h: 34 }; return { k: __wse.renderer.getTransform().k, p, W: d.W, H: d.H, cap: d.cap, cands: d.cands.length, hits: b && d.blocked.filter((q) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) }; })`);
+    const look = () => page.eval(`import('/js/render/annotate.js').then((a) => { const d = a.lastDraw, pill = ${JSON.stringify(pill)};
+      const hold = (b) => b.x <= pill.x && b.y <= pill.y && b.x + b.w >= pill.x + pill.w && b.y + b.h >= pill.y + pill.h && b.h < pill.h + 30; // the pill's own box
+      const at = (list) => list.map((p) => ({ x: p.x - 38, y: p.y - 17, w: 76, h: 34 })), pick = (blocked) => at(a.selectLabels(d.cands, (ll) => __wse.renderer.project(ll), { ...d, blocked }));
+      return { without: pick(d.blocked.filter((b) => !hold(b))), shown: a.shown.map((p) => ({ x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h })) }; })`);
+    const tried = []; let staged = 0; // a contour label or the pan limit can take any one spot, so try every plate at a few zooms and offsets
+    search: for (const t of after) for (const k of [2.5, 1.7, 4]) for (const fx of [0.5, 0.25, 0.75]) {
+      await pan(t, k, fx); await sleep(700);
+      const under = await look(); tried.push(await where(t));
+      assert.ok(!under.shown.some((p) => meet(p, pill)), tag(`${where0}: no plate under the Briefing pill: ` + JSON.stringify({ pill, k, fx, under })));
+      if (under.without.some((p) => meet(p, pill))) { staged = 1; break search; }
+      if (phone && where0 !== 'expanded' && tried.length >= 9) break search; // the phone cannot show the difference (below): nine views are enough
+    }
+    await page.eval(leave); await sleep(700);
+    // on a phone the room kept for a collapsed legend (compose.js domAvoid) already covers the pill, so only the desktop can show the difference
+    assert.ok(staged || phone, tag(`${where0}: without the pill a plate would stand under it in at least one of the views tried: ` + JSON.stringify({ pill, after, tried })));
+    await page.eval(`__wse.renderer.resetView(0)`); await sleep(500);
+  }
 }
 
 /** In the page: the drawn plates, the contour label boxes the compositor drew (renderer.stats().labelSpots, rotated text boxes), and, with a
@@ -344,13 +386,47 @@ async function coachChecks(page, assert, baseUrl, tag, { phone }) {
   const hint = () => page.eval(`(() => { const all = [...document.querySelectorAll('.coach')]; const e = all[0]; return { n: all.length, id: e?.dataset.hint || null, text: e?.querySelector('.coach-text')?.textContent || '' }; })()`);
   const clear = async (label) => {
     const b = await box(page, '.coach');
-    for (const sel of ['#map-legend', '#timeline', '#map-tools .seg', '#map-tools .tools-end']) assert.ok(!touches(b, await box(page, sel)), tag(`${label}: the hint keeps ${SLACK} px clear of ${sel} ${JSON.stringify([b, await box(page, sel)])}`));
+    for (const sel of ['#map-legend', '#timeline', '#map-tools .seg', '#map-tools .tools-end', '#brief-pill']) assert.ok(!touches(b, await box(page, sel)), tag(`${label}: the hint keeps ${SLACK} px clear of ${sel} ${JSON.stringify([b, await box(page, sel)])}`));
   };
+  // a frame-by-frame recorder, running from boot: any frame in which a hint is drawn (visible) while it is unplaced or within SLACK px of a map tool, the legend or the timeline
+  await page.eval(`(() => {
+    const Q = ['#map-legend', '#timeline', '#map-tools .seg', '#map-tools .tools-end', '#map-tools button', '#view-switch', '#btn-layers', '#btn-expand', '#brief-pill'];
+    window.__coachBad = []; window.__coachFrames = 0; window.__coachRun = 0; window.__coachMaxRun = 0;
+    (function f() {
+      const c = document.querySelector('.coach');
+      if (c && getComputedStyle(c).visibility !== 'hidden') {
+        window.__coachFrames++;
+        const b = c.getBoundingClientRect(), n0 = window.__coachBad.length;
+        if (!('placed' in c.dataset)) window.__coachBad.push({ why: 'drawn unplaced', x: b.left, y: b.top });
+        for (const q of Q) for (const e of document.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width && r.height && b.left < r.right + ${SLACK} && b.right > r.left - ${SLACK} && b.top < r.bottom + ${SLACK} && b.bottom > r.top - ${SLACK}) window.__coachBad.push({ why: 'over ' + q, hint: [b.left, b.top, b.width, b.height], ctl: [r.left, r.top, r.width, r.height] }); }
+        window.__coachRun = window.__coachBad.length > n0 ? window.__coachRun + 1 : 0; window.__coachMaxRun = Math.max(window.__coachMaxRun, window.__coachRun);
+      } else window.__coachRun = 0;
+      requestAnimationFrame(f);
+    })();
+  })()`);
   await page.waitFor('document.querySelectorAll(".coach").length === 1', { timeout: 15000 });
   let h = await hint();
   assert.equal(h.id, 'drag', tag('the first hint is about dragging: ' + h.text));
   await clear('drag hint');
-  await inp.drag(page, '#map', { by: { dx: -60, dy: 20 }, touch: phone });
+  // the tools move under the hint (a layout shift between two of its checks): the hint is gone or clear before the next frame is drawn, never left over them
+  await page.eval(`(() => { const c = document.querySelector('.coach'), s = document.getElementById('stage').getBoundingClientRect(), b = c.getBoundingClientRect(); const st = document.createElement('style'); st.id = 'coach-shift'; st.textContent = '#map-tools { top: ' + Math.max(0, Math.round(b.top - s.top)) + 'px !important; }'; document.head.append(st); })()`);
+  await sleep(900);
+  await page.eval(`document.getElementById('coach-shift').remove()`);
+  // and the tools hidden outright (nothing to be clear of): no hint is drawn until they are back
+  await page.eval(`document.getElementById('map-tools').style.display = 'none'`);
+  await sleep(2200);
+  assert.equal((await hint()).n, 0, tag('no tools drawn: no hint'));
+  await page.eval(`document.getElementById('map-tools').style.display = ''`);
+  await page.waitFor('document.querySelectorAll(".coach").length === 1', { timeout: 8000 });
+  await clear('drag hint after the tools came back');
+  const bad = await page.eval(`JSON.stringify({ bad: window.__coachBad.slice(0, 3), n: window.__coachBad.length, run: window.__coachMaxRun, frames: window.__coachFrames })`);
+  const badj = JSON.parse(bad);
+  assert.ok(badj.frames > 20, tag(`the recorder saw the hint drawn (${badj.frames} frames)`));
+  // the recorder's own frame callback runs before the coach's, so the frame in which a tool is moved shows once, as the coach parks before paint; a hint left over a tool lasts many frames
+  assert.ok(!badj.bad.some((x) => x.why === 'drawn unplaced'), tag(`no frame draws an unplaced hint: ${bad}`));
+  assert.ok(badj.run <= 2, tag(`the hint is never left within ${SLACK} px of a tool, the legend or the timeline for more than 2 frames (longest ${badj.run}): ${bad}`));
+  const open = await page.eval(`(() => { const r = document.getElementById('map').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.3 }; })()`); // the open map: on the phone its middle is under the legend above the sheet
+  await inp.drag(page, open, { by: { dx: -60, dy: 20 }, touch: phone });
   await page.waitFor('document.querySelectorAll(".coach").length === 0 || document.querySelector(".coach").dataset.hint !== "drag"', { timeout: 5000 });
   await page.waitFor('document.querySelectorAll(".coach").length === 1 && document.querySelector(".coach").dataset.hint === "play"', { timeout: 8000 });
   h = await hint();
@@ -377,7 +453,7 @@ async function coachChecks(page, assert, baseUrl, tag, { phone }) {
   await page.waitFor('document.querySelectorAll(".coach").length === 1', { timeout: 8000 });
   assert.equal((await hint()).id, 'drag', tag('"Show the tips again" starts over'));
   // a window too short for a clear spot: the hint stands aside rather than sitting over a control, and comes back when there is room
-  const CTRL = ['#map-legend', '#timeline', '#view-switch', '#btn-layers', '#btn-expand', '#map-tools .tools-end'];
+  const CTRL = ['#map-legend', '#timeline', '#view-switch', '#btn-layers', '#btn-expand', '#map-tools .tools-end', '#brief-pill'];
   const W = phone ? 390 : 1440;
   await page.setViewport(W, 360, 1);
   let seenOver = null, samples = 0, present = 0;

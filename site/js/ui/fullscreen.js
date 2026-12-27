@@ -58,7 +58,7 @@ function paint() {
  * Fitted only when something that changes the fit changes: expanded, the manifest, the viewport width, the fonts. Never on a clock tick
  * (playback sets the store every frame; refitting there forced a synchronous layout per frame, rescue-2 review).
  */
-let fitted = null; // the `${full}|${short}|${innerWidth}` the chip was last fitted for
+let fitted = null; // the `${full}|${short}|${innerWidth}|${briefing open}` the chip was last fitted for
 function paintChip({ force = false } = {}) {
   const chip = ctx?.chip;
   if (!chip) return;
@@ -67,7 +67,8 @@ function paintChip({ force = false } = {}) {
     const m = store.get().expanded ? (ctx.app?.data?.getManifest?.() || ctx.app?.manifest) : null;
     full = m ? sampleLabel(m) : ''; short = m ? sampleLabel(m, { short: true }) : '';
   } catch { full = short = ''; }
-  const key = full ? `${full}|${short}|${window.innerWidth}` : '';
+  const brief = !!document.getElementById('app')?.hasAttribute('data-brief'); // The Briefing gives the chip more of the row (brief.css)
+  const key = full ? `${full}|${short}|${window.innerWidth}|${brief}` : '';
   if (!force && key === fitted) return;
   fitted = key;
   chip.hidden = !full;

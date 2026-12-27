@@ -1,0 +1,11 @@
+{
+ "id": "n24-look",
+ "file": "site/js/render/palette.js",
+ "find": "export const DEFAULT_COLORS = 'soft';",
+ "replace": "export const DEFAULT_COLORS = 'reference';",
+ "checks": [
+  "unit:tests/site/unit/n24.look.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The map opens in the Reference colours instead of Soft (D11)."
+}

@@ -15,14 +15,16 @@ export function mountPill(root, { onOpen } = {}) {
   const mark = document.createElement('span'); mark.className = 'brief-pill-mark'; mark.setAttribute('aria-hidden', 'true');
   const isNewEl = document.createElement('span'); isNewEl.className = 'brief-pill-new'; isNewEl.textContent = 'New ';
   const text = document.createElement('span'); text.className = 'brief-pill-text';
+  const lead = document.createElement('span'), rest = document.createElement('span'); rest.className = 'brief-pill-rest'; text.append(lead, rest);
   el.append(mark, text);
   const click = () => { if (!el.disabled && onOpen) onOpen(); };
   el.addEventListener('click', click);
   root.append(el);
   return {
     set({ text: t = '', isNew = false, inert = false } = {}) {
-      text.textContent = t;
-      if (isNew) text.before(isNewEl); else isNewEl.remove(); // not in the DOM unless new, so the accessible name never carries a hidden word
+      const i = t.indexOf(' · '); // what it does, then what it plays, quieter
+      lead.textContent = i < 0 ? t : t.slice(0, i + 1); rest.textContent = i < 0 ? '' : t.slice(i + 1);
+      if (isNew) text.prepend(isNewEl); else isNewEl.remove(); // not in the DOM unless new, so the accessible name never carries a hidden word
       el.dataset.new = isNew ? 'true' : 'false';
       el.disabled = !!inert;
     },

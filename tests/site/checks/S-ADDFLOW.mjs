@@ -168,6 +168,7 @@ export async function run({ page, baseUrl, assert }) {
   await sleep(700);
   const typeInline = async (text) => {
     await page.eval(`(() => { const ta = document.querySelector('#quickadd-host textarea'); ta.value = ''; ta.focus(); return true; })()`);
+    await inp.focused(page, '#quickadd-host textarea');
     await inp.type(page, null, text, { delay: 15 });
   };
   await typeInline('Tahoe'); await sleep(500);
@@ -220,6 +221,7 @@ export async function run({ page, baseUrl, assert }) {
   // kept to the controls a person can actually see there (elementFromPoint with the toast hidden), so a control covered by the
   // raised panel does not count and the panel's own handle does
   await page.waitFor(`document.querySelector('#toasts .pn-toast')`, { timeout: 3000 });
+  await inp.still(page, '#sheet-handle'); await inp.still(page, '#toasts .pn-toast'); // the panel and the toast at rest, not mid-transition
   const raised = await page.eval(`(() => {
     const toast = document.querySelector('#toasts .pn-toast'); const r = toast.getBoundingClientRect();
     const hit = [...document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [role=slider], #timeline')].filter((e) => !toast.contains(e) && !e.closest('[inert]')).filter((e) => {
@@ -262,7 +264,7 @@ export async function run({ page, baseUrl, assert }) {
     await page.eval(`(() => { const ta = document.querySelector('#quickadd-host textarea'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.blur(); return true; })()`);
     await sleep(200);
     const at = await page.eval(`(() => { const b = document.querySelector('#quickadd-host textarea').getBoundingClientRect(); return { x: b.left + 20, y: Math.min(b.top + 10, innerHeight - 4) }; })()`);
-    await inp.click(page, at);
+    await inp.click(page, at); await inp.focused(page, '#quickadd-host textarea');
     await inp.type(page, null, text, { delay: 15 }); await sleep(700);
     const rows = await rowsSeen();
     for (const w of want) assert.ok(rows.some((r) => r.text.startsWith(w)), `desktop "${text}": ${w} is listed: ` + JSON.stringify(rows));

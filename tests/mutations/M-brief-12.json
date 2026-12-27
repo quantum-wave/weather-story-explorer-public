@@ -1,0 +1,11 @@
+{
+ "id": "brief-12",
+ "file": "site/js/brief/script.js",
+ "find": "  const only = friendPlace ? null : focusPlace(app);",
+ "replace": "  const only = null;",
+ "checks": [
+  "unit:tests/site/unit/c2.place.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The briefing ignores the focused place and always plays home."
+}

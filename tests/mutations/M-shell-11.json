@@ -1,0 +1,11 @@
+{
+  "id": "shell-11",
+  "file": "site/js/ui/layout.js",
+  "find": "(snap === 'half' && !hasHalf() ? 'full' : snap)",
+  "replace": "(snap === 'half' && !hasHalf() ? 'peek' : snap)",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "On a screen with no half, a day tapped in the open panel, or a window shrinking under it, closes the panel and drops the field being typed in. S-SHELL's 320 x 454 day tap and its shrinking window must fail."
+}

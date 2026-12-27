@@ -40,29 +40,18 @@ export const EXCEPTIONS = [
   { selector: '.tl-prev', what: "the timeline's step-back glyph" },
   { selector: '.tl-next', what: "the timeline's step-forward glyph" },
 ];
-/** Real findings the label rule reports today. Each is gated by identity: any finding not listed fails, and a listed one that no
- *  longer reproduces fails too (delete the entry when W5-01 fixes it). */
-export const KNOWN_LABEL = [
-  { rule: 'icon-only', selector: '#sheet-handle', viewport: 'phone', owner: 'site/index.html, site/css/shell.css, site/js/ui/layout.js',
-    note: 'the phone sheet handle is an icon-only button ("Resize panel") and is not one of the 3.1 exceptions; give it visible text or add it to the spec exceptions' },
-];
+/** Accepted findings of the label rule (none). Each is gated by identity: any finding not listed fails, and a listed one that no
+ *  longer reproduces fails too, so the entry is deleted with its fix. */
+export const KNOWN_LABEL = [];
 
-/** Exception controls that show no visible tooltip today (DESIGN-SPEC 3.1 and section 11 require one on hover and on focus), by the
+/** Accepted exception controls without a visible tooltip (none; DESIGN-SPEC 3.1 and section 11 require one on hover and on focus), by the
  *  exception selector, viewport and what is missing ('hover', 'focus' or 'hover+focus'). Same discipline as KNOWN_LABEL: an unlisted
- *  finding on a gated state fails, a listed one that no longer reproduces fails (update or delete the entry when W5-01 adds the tooltip). */
-export const KNOWN_TOOLTIP = ['desktop', 'phone'].flatMap((viewport) => [
-  { selector: '.tl-play', viewport, missing: 'hover+focus', owner: 'site/js/time/scrubber.js', note: 'the play glyph carries aria-label "Play" but shows no tooltip' },
-  { selector: '.tl-prev', viewport, missing: 'hover+focus', owner: 'site/js/time/scrubber.js', note: 'the step-back glyph carries aria-label "Previous model step" but shows no tooltip' },
-  { selector: '.tl-next', viewport, missing: 'hover+focus', owner: 'site/js/time/scrubber.js', note: 'the step-forward glyph carries aria-label "Next model step" but shows no tooltip' },
-  { selector: '.wse-sheet-close', viewport, missing: 'hover+focus', owner: 'site/js/ui/sheet.js', note: 'the sheet close glyph carries aria-label "Close" but shows no tooltip (seen on the tour stops that open a sheet)' },
-]);
+ *  finding on a gated state fails, a listed one that no longer reproduces fails (update or delete the entry). */
+export const KNOWN_TOOLTIP = [];
 
-/** Real serious or critical axe findings on gated stops today, by rule and a substring of the node's target. Same discipline as
- *  KNOWN_LABEL: an unlisted finding fails, a listed one that no longer reproduces fails (delete the entry when W5-01 fixes it). */
-export const KNOWN_AXE = [
-  { rule: 'aria-required-attr', target: 'Search for a city', owner: 'site/js/pins/picker.js:41',
-    note: 'the city search input is role=combobox with aria-expanded but no aria-controls naming its results list' },
-];
+/** Accepted serious or critical axe findings on gated stops (none), by rule and a substring of the node's target. Same discipline as
+ *  KNOWN_LABEL: an unlisted finding fails, a listed one that no longer reproduces fails (delete the entry). */
+export const KNOWN_AXE = [];
 
 export const isKnownAxe = (rule, target) => KNOWN_AXE.some((k) => k.rule === rule && target.includes(k.target));
 export const isKnownLabel = (l) => KNOWN_LABEL.some((k) => k.rule === l.rule && k.selector === l.node && k.viewport === l.viewport);
@@ -165,6 +154,15 @@ export function collectLabels(exceptionSelectors) {
   return { findings, exceptions };
 }
 
+/** The selector that finds the control itself: its id, else the exception's own selector (a path like `div > button.tl-step` fits two buttons). */
+const probeSel = (ex) => (/^#[\w-]+$/.test(ex.node) ? ex.node : ex.selector);
+
+/** Runs in the page: true when another surface lies over the middle of the control `selector`. */
+export function coveredProbe(selector) {
+  const e = document.querySelector(selector), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!t && !e.contains(t);
+}
+
 /** Runs the label rule on the page as it stands, and the tooltip check for each exception control found (judged by tooltipVerdict).
  *  `probed`, a Set of exception selectors, skips a control already probed on this page and records the ones probed now. */
 export async function auditLabels(page, { viewport = 'desktop', probed = null } = {}) {
@@ -177,6 +175,8 @@ export async function auditLabels(page, { viewport = 'desktop', probed = null } 
   const tooltips = [];
   for (const ex of r.exceptions) {
     if (probed?.has(ex.selector)) continue; // the tour probes each exception control once per stop page: its tooltip is the control's own
+    try { await input.still(page, probeSel(ex)); } catch { /* judged as it stands */ } // a sheet sliding in carries its buttons past the pointer
+    if (await page.eval(`(${coveredProbe.toString()})(${JSON.stringify(probeSel(ex))})`)) continue; // under an open menu nobody can hover it: judged in a state where it is reachable
     probed?.add(ex.selector);
     tooltips.push({ ...ex, viewport, ...(await tooltipState(page, ex)) });
   }
@@ -250,7 +250,7 @@ async function probeUntil(page, sel, done, ms) {
  *  pointer parked in the corner and nothing focused (given up to 400 ms to clear). A tooltip is given up to 600 ms to show.
  *  Returns { hover, focus, rest } (rest: what showed with no interaction). */
 export async function tooltipState(page, ex) {
-  const sel = ex.node.startsWith('#') ? ex.node : ex.selector;
+  const sel = probeSel(ex);
   let hover = false, focus = false, rest = [];
   const park = async () => {
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', buttons: 0 });
@@ -416,8 +416,8 @@ export async function auditStops({ log = () => {}, only } = {}) {
         browser.baseUrl = baseUrl;
         const page = await browser.newPage(); page.baseUrl = baseUrl;
         const probed = new Set();
-        const snap = async (name) => {
-          await settle(page);
+        const snap = async (name, o = {}) => {
+          await settle(page, { story: o.story !== false }); // story:false: a frame of a forecast held back on purpose (64-card-states, loading)
           const violations = (await runAxe(page)).filter((v) => IMPACTS.includes(v.impact));
           const labels = await auditLabels(page, { viewport: vpName, probed });
           frames.push({ stop: stop.id, owner: stop.owner, gate: axeGated(stop), viewport: vpName, name: name || '', violations, labels: labels.findings, tooltips: labels.tooltips });
@@ -579,6 +579,9 @@ export async function run({ page, newPage, assert, dataDir }) {
   for (const k of KNOWN_LABEL) console.log(`  label finding for W5-01 [${k.owner}]: ${k.selector} (${k.viewport}): ${k.note}`);
   const seen = new Set(shellFrames.flatMap((f) => f.tooltips.map((t) => t.selector)));
   const missing = EXCEPTIONS.filter((e) => !seen.has(e.selector)).map((e) => e.selector);
+  // the timeline's glyphs are judged at both sizes: skipping a covered control never leaves one unjudged
+  const judged = new Set(shellFrames.flatMap((f) => f.tooltips.map((t) => `${t.selector} (${t.viewport})`)));
+  assertNone(assert, ['.tl-play', '.tl-prev', '.tl-next'].flatMap((q) => ['desktop', 'phone'].map((v) => `${q} (${v})`)).filter((k) => !judged.has(k)), 'timeline glyphs never reachable in a shell state');
   // an exception control that is only on screen in some states (the sheet close glyph needs an open sheet) is judged by the tour below
   const tipShell = tooltipVerdict(shellFrames, { complete: false });
   assertNone(assert, tipShell.unexpected, 'exception controls without a visible tooltip on hover and focus (DESIGN-SPEC 3.1), not in KNOWN_TOOLTIP');

@@ -38,7 +38,7 @@ export const MOTION_FITS = [1, 0.85, 0.71, 0.6, 0.5];
  * MOTION_FITS), a quarter rotating.
  */
 export function rasterSize(w, h, dpr = 1, quality = 'rest', fit = 1) {
-  let s = Math.min(Math.max(dpr, 1), 2);
+  let s = Math.min(Math.max(dpr, quality === 'rotate' ? 0.5 : 1), 2); // a rotating frame may be composed at under 1 px per CSS px (index.js ROTATE_STEPS)
   if (w * h * s * s > MAX_RASTER_PX) s = Math.sqrt(MAX_RASTER_PX / (w * h));
   s *= QUALITY_SCALE[quality] ?? 1;
   if (quality === 'motion') s *= fit;
@@ -455,11 +455,8 @@ export class RasterJob {
     this.T = bandTables(palette, ground, spec.colors);
     const tk = chartTokens(ground), hx = hexRGB(tk.hatch.color);
     this.hatchInk = { r: hx[0], g: hx[1], b: hx[2], rgb: hx, solo: pack(hx[0], hx[1], hx[2], Math.round(tk.hatch.alpha * 255)), a: tk.hatch.alpha, pitch: tk.hatch.pitch, width: tk.hatch.width };
-    const prep = (L, slot) => { const M = mv.mesh?.(L.domId, L.dom) ?? meshFromInvert(mv, L.domId, L.dom); return { M, domId: L.domId, kinds: kindsOf(M, spec.pool, slot), mgi: M.mgi, mgj: M.mgj, mw: M.mw, mh: M.mh, step: M.step, invStep: 1 / M.step, kRow: 0, gi: 0, gj: 0, fHi: L.dom.nx - 1 - FEATHER_DEG / Math.abs(L.dom.dlon), gHi: L.dom.ny - 1 - FEATHER_DEG / Math.abs(L.dom.dlat), rowGi: new Float64Array(M.mw + 1), rowGj: new Float64Array(M.mw + 1), twin: null, dom: L.dom, nx: L.dom.nx, ny: L.dom.ny, vals: L.vals, feather: !!L.feather, fx: FEATHER_DEG / Math.abs(L.dom.dlon), fy: FEATHER_DEG / Math.abs(L.dom.dlat) }; };
-    this.LS = spec.layers.map((L, i) => prep(L, `L${i}`));
-    this.DS = spec.doubt ? spec.doubt.layers.map((L, i) => prep(L, `D${i}`)) : null;
-    // a spread layer on the same mesh as a field layer (the same domain in the same view) shares its row buffers: one prepRow for both
-    if (this.DS) for (const D of this.DS) { const t = this.LS.find((L) => L.M === D.M); if (t) { D.twin = t; D.rowGi = t.rowGi; D.rowGj = t.rowGj; } }
+    this.gridSpec = spec.layers; this.doubtGrids = spec.doubt ? spec.doubt.layers : null;
+    this.LS = null; this.DS = null; // the lookup meshes are built by _init, on the first step (a mesh costs about as much as a slice)
     const take = (name, Type, n) => (spec.pool ? pooled(name, Type, n) : new Type(n));
     this.ivPrev = take('ivA', Uint8Array, rw).fill(255); this.ivCur = take('ivB', Uint8Array, rw);
     this.runV = take('run', Uint8Array, rw).fill(0);
@@ -469,12 +466,23 @@ export class RasterJob {
     this.vInk = spec.pool ? (POOL.get(`vInk|${rw}`) || (POOL.set(`vInk|${rw}`, new Array(rw)), POOL.get(`vInk|${rw}`))).fill(null) : new Array(rw).fill(null);
     this.wLine = Math.max(1, Math.round(this.scale * 1)); // hairline width in raster px: 1 CSS px
     this.gi = 0; this.gj = 0; this.fa = 1;
-    // playback plans (motion rasters only: spec.plan), see acquirePlan
-    const usePlan = !!spec.plan && !spec.pool && !spec.bicubic;
-    this.planL = usePlan ? acquirePlan(this.LS, 'L', rw, rh, W, H, '') : null;
-    this.planD = usePlan && this.DS ? acquirePlan(this.DS, 'D', rw, rh, W, H, `${tk.hatch.pitch}|${tk.hatch.width}`) : null;
+    this.planL = null; this.planD = null; // playback plans, taken up by _init
     this.rowPhase = take('rowPhase', Uint8Array, rw);
-    this.stats = { rows: 0, maxRowMs: 0, slices: 0, maxSliceMs: 0, ms: 0, planRows: 0 };
+    this.stats = { rows: 0, maxRowMs: 0, slices: 0, maxSliceMs: 0, ms: 0, planRows: 0, initMs: 0 };
+  }
+
+  /** Build the lookup meshes of every layer, and take up the playback plans that go with them. */
+  _init() {
+    const { mv, rw, rh, W, H } = this, hk = this.hatchInk;
+    const prep = (L, slot) => { const M = mv.mesh?.(L.domId, L.dom) ?? meshFromInvert(mv, L.domId, L.dom); return { M, domId: L.domId, kinds: kindsOf(M, this.pool, slot), mgi: M.mgi, mgj: M.mgj, mw: M.mw, mh: M.mh, step: M.step, invStep: 1 / M.step, kRow: 0, gi: 0, gj: 0, fHi: L.dom.nx - 1 - FEATHER_DEG / Math.abs(L.dom.dlon), gHi: L.dom.ny - 1 - FEATHER_DEG / Math.abs(L.dom.dlat), rowGi: new Float64Array(M.mw + 1), rowGj: new Float64Array(M.mw + 1), twin: null, dom: L.dom, nx: L.dom.nx, ny: L.dom.ny, vals: L.vals, feather: !!L.feather, fx: FEATHER_DEG / Math.abs(L.dom.dlon), fy: FEATHER_DEG / Math.abs(L.dom.dlat) }; };
+    this.LS = this.gridSpec.map((L, i) => prep(L, `L${i}`));
+    this.DS = this.doubtGrids ? this.doubtGrids.map((L, i) => prep(L, `D${i}`)) : null;
+    // a spread layer on the same mesh as a field layer (the same domain in the same view) shares its row buffers: one prepRow for both
+    if (this.DS) for (const D of this.DS) { const t = this.LS.find((L) => L.M === D.M); if (t) { D.twin = t; D.rowGi = t.rowGi; D.rowGj = t.rowGj; } }
+    // playback plans (motion rasters only: spec.plan), see acquirePlan
+    const usePlan = !!this.plan && !this.pool && !this.bicubic;
+    this.planL = usePlan ? acquirePlan(this.LS, 'L', rw, rh, W, H, '') : null;
+    this.planD = usePlan && this.DS ? acquirePlan(this.DS, 'D', rw, rh, W, H, `${hk.pitch}|${hk.width}`) : null;
   }
 
   /** The grid coordinates of one layer at screen point (x, y), into this.gi, this.gj; false outside the layer. */
@@ -563,6 +571,12 @@ export class RasterJob {
     this.mv.apply?.();
     const t0 = performance.now(), rh = this.rh;
     this.stats.slices++;
+    if (!this.LS) {
+      this._init();
+      this.stats.initMs = performance.now() - t0;
+      // building the meshes is about a slice's work: with a real budget that is the slice, and the rows start on the next one
+      if (budgetMs >= 1 && budgetMs < Infinity && performance.now() - t0 > budgetMs * 0.5) { const sl = performance.now() - t0; this.stats.ms += sl; if (sl > this.stats.maxSliceMs) this.stats.maxSliceMs = sl; return false; }
+    }
     let rowsDone = 0;
     while (this.y < rh) {
       const rt = performance.now();
@@ -585,6 +599,7 @@ export class RasterJob {
    * function with full type feedback, rather than by on-stack replacement inside a long first call.
    */
   _row(py) {
+    if (!this.LS) this._init();
     const { rw, u32, factor, T, bander, hairlines, bicubic, LS, DS, sx, runV, vInk } = this;
     const hatchOn = DS !== null, limit = hatchOn ? this.doubt.limit : 0, hk = this.hatchInk, period = hk.pitch * Math.SQRT2, line = hk.width * Math.SQRT2;
     const major = T.major, anyMajor = hairlines && T.hasMajor, colors = T.colors, wl = this.wLine, crossT = T.cross, nIv = T.nIntervals;

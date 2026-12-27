@@ -109,4 +109,26 @@ export async function type(page, target, text, { delay = 15 } = {}) {
   }
 }
 
-export default { point, click, tap, drag, flick, pinch, wheel, type, key, focus };
+/** Wait until `selector` holds the keyboard focus: a press on a field gives focus a moment later on a busy machine, and a key sent before that goes nowhere. */
+export async function focused(page, selector, { timeout = 8000 } = {}) {
+  await page.waitFor(`document.activeElement !== null && document.activeElement === document.querySelector(${JSON.stringify(selector)})`, { timeout })
+    .catch(() => { throw new Error(`${selector} did not take the keyboard focus within ${timeout} ms`); });
+}
+
+/**
+ * Wait until `selector`'s box has not moved or resized for `frames` animation frames (a sheet or a toast at the end of its transition), so a
+ * press lands on it and a measurement is of its resting place. Resolves with the px it moved meanwhile; fails, naming the movement, when
+ * the element is missing or still moving after `maxFrames`.
+ */
+export async function still(page, selector, { frames = 10, maxFrames = 600 } = {}) {
+  const r = await page.eval(`new Promise((done) => { let last = null, n = 0, seen = 0, moved = 0; const f = () => {
+    const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return done({ missing: true, moved });
+    const b = e.getBoundingClientRect(), d = last ? Math.abs(b.left - last.left) + Math.abs(b.top - last.top) + Math.abs(b.width - last.width) + Math.abs(b.height - last.height) : 1;
+    if (last) moved += d; n = d === 0 ? n + 1 : 0; last = b;
+    if (n >= ${frames}) return done({ moved }); if (++seen >= ${maxFrames}) return done({ moving: true, moved }); requestAnimationFrame(f); }; requestAnimationFrame(f); })`);
+  if (r.missing) throw new Error(`${selector} is not on the page (it moved ${Math.round(r.moved)} px before it went)`);
+  if (r.moving) throw new Error(`${selector} was still moving after ${maxFrames} frames (${Math.round(r.moved)} px in all)`);
+  return r.moved;
+}
+
+export default { point, click, tap, drag, flick, pinch, wheel, type, key, focus, focused, still };

@@ -8,7 +8,7 @@
   --panel-w: clamp(380px, 40vw, 486px);
   --ease: cubic-bezier(.2, .8, .2, 1);
   --spring: cubic-bezier(.22, 1.15, .36, 1);
-  --sheet-h: 170px;
+  --sheet-h: 297px; /* the phone's resting sheet until ui/layout.js has measured it (the recorded week at 360 to 390 px wide) */
   --timeline-h: 0px;
   --ink: var(--text); --ink-2: var(--text-2); --sheet: var(--surface); --ring: var(--accent);
   --card: var(--surface); --card-active: color-mix(in srgb, var(--text) 6%, var(--surface));
@@ -93,7 +93,7 @@ button { cursor: pointer; }
 #timeline { grid-area: timeline; min-width: 0; background: var(--surface); border-top: 1px solid var(--hairline); }
 
 /* map tools: glass over the chart (spec 10.3) */
-#map-tools { position: absolute; top: var(--s3); left: var(--s3); right: var(--s3); display: flex; gap: var(--s2); align-items: center; pointer-events: none; z-index: 5; }
+#map-tools { position: absolute; top: var(--s3); left: var(--s3); right: var(--s3); display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; pointer-events: none; z-index: 5; }
 #map-tools > *, #map-tools .tools-end > * { pointer-events: auto; }
 .tools-end { margin-left: auto; display: flex; gap: var(--s2); align-items: center; pointer-events: none; }
 .glass { background: var(--glass); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); border: 0; box-shadow: 0 0 0 1px var(--hairline), var(--shadow); }
@@ -101,11 +101,11 @@ button { cursor: pointer; }
 .seg { display: inline-flex; padding: 0; border-radius: var(--r-chip); }
 .seg button { min-height: 40px; padding: 0 var(--s3); background: none; border: 0; border-radius: var(--r-chip); color: var(--text-2); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.tool-btn { white-space: nowrap; min-height: var(--touch); padding: 0 var(--s4); border-radius: var(--r-chip); color: var(--text); font-weight: 600; }
+.tool-btn { white-space: nowrap; min-width: var(--touch); min-height: var(--touch); padding: 0 var(--s4); border-radius: var(--r-chip); color: var(--text); font-weight: 600; }
 .tool-btn[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
 
 .panel { position: absolute; top: 64px; right: var(--s3); width: min(320px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto; background: var(--sheet); border: 1px solid var(--hairline); border-radius: var(--r-sheet); padding: var(--s4); box-shadow: 0 12px 40px rgba(0, 0, 0, .35); z-index: 8; animation: rise 200ms var(--ease); }
-.panel h3, .group-title { margin: 0 0 var(--s2); font: 600 12px/15px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.panel h3 { margin: 0 0 var(--s2); font: 600 12px/15px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .panel .row, .opt { display: flex; align-items: center; gap: var(--s3); min-height: var(--touch); }
 .opt { width: 100%; background: none; border: 0; text-align: left; padding: 0; }
 .opt .box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--ink-2); display: grid; place-items: center; flex: none; }
@@ -115,13 +115,12 @@ button { cursor: pointer; }
 .opt.radio[aria-checked="true"] .box::after { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--bg); transform: none; }
 .opt[disabled] { opacity: .45; cursor: not-allowed; }
 .opt .sub { display: block; color: var(--ink-2); font-size: 12px; line-height: 15px; }
-.panel .btn-row { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s3); }
 .panel hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s3) 0; }
 
 #legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- home (rail on the Mac, sheet on the phone) ---------- */
-#home { grid-area: home; min-height: 0; display: flex; flex-direction: column; background: var(--sheet); border-right: 1px solid var(--hairline); overflow: hidden; }
+#home { grid-area: home; min-height: 0; display: flex; flex-direction: column; background: var(--sheet); border-right: 1px solid var(--hairline); overflow: hidden; overflow: clip; } /* clip: nothing (a focus, a script) can scroll the panel itself, only the body in it */
 .sheet-handle { display: none; }
 .focus-card { display: none; }
 .home-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s5); -webkit-overflow-scrolling: touch; }
@@ -143,7 +142,6 @@ button { cursor: pointer; }
 .strip-wrap { margin-top: var(--s1); }
 .strip-wrap svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 .strip-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.legend-line { margin: 0; color: var(--ink-2); font-size: 12px; line-height: 15px; }
 .skeleton { height: 56px; border-radius: 6px; background: linear-gradient(90deg, var(--hairline), color-mix(in srgb, var(--hairline) 40%, transparent), var(--hairline)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton.line { height: 20px; margin-bottom: 6px; }
 
@@ -183,36 +181,24 @@ button.empty:hover { color: var(--ink); border-color: var(--ink-2); }
 /* quick add */
 .quickadd { display: flex; flex-direction: column; gap: var(--s2); }
 .quickadd form { display: flex; gap: var(--s2); }
-.quickadd input[type="text"], .field input, .field textarea, .field select, .city-input {
+.quickadd input[type="text"], .field input, .field textarea, .field select {
   flex: 1 1 auto; min-width: 0; min-height: var(--touch); padding: 0 var(--s3); background: var(--card); border: 1px solid var(--hairline); border-radius: var(--r-card); color: var(--ink); font-size: 16px; line-height: 20px;
 }
 .field textarea { padding: var(--s3); min-height: 80px; }
 .quickadd input::placeholder, .field input::placeholder { color: var(--ink-2); opacity: .8; }
 .quickadd .msg { color: var(--ink-2); margin: 0; min-height: 15px; }
 .quickadd .msg.err { color: var(--sample); }
-.date-fallback { display: flex; gap: var(--s2); }
-.date-fallback label { flex: 1; display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); font-size: 12px; }
-.date-fallback input { min-height: var(--touch); background: var(--card); border: 1px solid var(--hairline); border-radius: var(--r-card); color: var(--ink); padding: 0 var(--s3); font-size: 16px; }
-.results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--hairline); border-radius: var(--r-card); overflow: hidden; }
-.results button { display: block; width: 100%; text-align: left; background: none; border: 0; min-height: var(--touch); padding: 0 var(--s3); border-top: 1px solid var(--hairline); }
-.results li:first-child button { border-top: 0; }
-.results button:hover { background: var(--card-active); }
 
 details.help { color: var(--ink-2); font-size: 13px; line-height: 17px; }
 details.help summary { min-height: var(--touch); display: flex; align-items: center; cursor: pointer; }
 details.help p { margin: 0 0 var(--s2); }
-.row-btns { display: flex; gap: var(--s2); flex-wrap: wrap; }
 
 /* toasts and modal */
 /* Toasts sit at the top of the stage, under the header, so they never cover the quick-add field, play or the scrubber. */
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); top: calc(56px + env(safe-area-inset-top)); z-index: 60; display: flex; flex-direction: column; gap: var(--s2); align-items: center; width: min(420px, calc(100vw - 24px)); pointer-events: none; }
 .toast { pointer-events: auto; width: 100%; background: var(--ink); color: var(--bg); border-radius: var(--r-card); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); box-shadow: 0 12px 40px rgba(0, 0, 0, .4); animation: rise 200ms var(--ease); }
-.toast .t-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .toast .t-text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .toast .t-btn { background: none; border: 0; color: inherit; text-decoration: underline; min-height: 36px; padding: 0 var(--s2); font-weight: 600; }
-.toast .t-chips { display: flex; gap: var(--s2); flex-wrap: wrap; }
-.toast .t-chip { min-height: 32px; padding: 0 var(--s3); border-radius: 16px; border: 1px solid color-mix(in srgb, var(--bg) 40%, transparent); background: none; color: inherit; }
-.toast .t-chip[aria-pressed="true"] { background: var(--bg); color: var(--ink); }
 
 .modal-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: grid; place-items: end center; animation: fade 200ms var(--ease); }
 .modal { width: min(480px, 100%); max-height: 92dvh; overflow: auto; background: var(--sheet); border: 1px solid var(--hairline); border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--s3); animation: rise 260ms var(--spring); }
@@ -223,6 +209,7 @@ details.help p { margin: 0 0 var(--s2); }
 .modal .actions { display: flex; gap: var(--s2); justify-content: space-between; flex-wrap: wrap; }
 
 /* ---------- phone: map fills the screen, home is a bottom sheet (spec 11.1) ---------- */
+@media (max-width: 899px) and (max-height: 650px) { :root { --sheet-h: 192px; } } /* a short phone rests without the week (layout.js REST_STEPS) */
 @media (max-width: 899px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   #app { display: block; position: relative; }
   #topbar { position: fixed; top: 0; left: 0; right: 0; height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(var(--s2), env(safe-area-inset-right, 0px)) 0 max(var(--s4), env(safe-area-inset-left, 0px)); gap: var(--s2); }
@@ -235,11 +222,10 @@ details.help p { margin: 0 0 var(--s2); }
   #home { position: fixed; left: 0; right: 0; bottom: 0; height: var(--sheet-h); z-index: 20; border-right: 0; border-top: 1px solid var(--hairline); border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow); transition: height 380ms var(--spring); padding-bottom: env(safe-area-inset-bottom, 0px); }
   #timeline { position: fixed; left: 0; right: 0; bottom: var(--sheet-h); z-index: 21; border-top: 0; transition: bottom 380ms var(--spring); }
   #app.dragging #home, #app.dragging #timeline { transition: none; }
-  .sheet-handle { display: grid; place-items: center; width: 100%; height: 44px; flex: none; background: none; border: 0; padding: 0; touch-action: none; cursor: grab; }
-  .sheet-handle span { width: 36px; height: 4px; border-radius: 2px; background: var(--hairline); display: block; }
-  #app[data-snap="peek"] .home-body { display: none; }
+  .sheet-handle { display: grid; place-content: center; justify-items: center; gap: 3px; width: 100%; height: 44px; flex: none; color: var(--ink-2); background: none; border: 0; padding: 0; touch-action: none; cursor: grab; }
+  .sheet-handle .sh-bar { width: 36px; height: 4px; border-radius: 2px; background: var(--hairline); display: block; }
+  .sheet-handle .sh-label { font: 500 12px/14px var(--font-ui); letter-spacing: .01em; }
   .focus-card { display: block; padding: 0 var(--s4) var(--s3); flex: none; overflow: hidden; touch-action: none; }
-  #app[data-snap="peek"] .focus-card { padding-bottom: var(--s2); }
   .focus-card .summary { font-size: 20px; line-height: 26px; }
   .focus-card .dayline { margin-top: var(--s1); }
   .home-body { padding-top: var(--s2); }
@@ -249,10 +235,11 @@ details.help p { margin: 0 0 var(--s2); }
   .seg button { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--s2); font-size: 13px; }
   .tool-btn { padding: 0 10px; font-size: 13px; }
   /* the docked phone timeline (56 px at peek and full, 72 px at half) is laid out by timeline.css (W3-08); the shell only places it */
-  /* at full the sheet covers the chart and the scrubber bar sits under the header: the map tools would sit under it, so they step aside */
-  #app[data-snap="full"] #map-tools, #app[data-snap="full"] #layers-panel { visibility: hidden; }
+  /* at full the sheet covers the chart and the scrubber bar sits under the header: the map tools and the legend would sit under it, so they step aside.
+     An expanded chart has no sheet over it: all three stay, with the button that leaves it */
+  #app[data-snap="full"]:not([data-expanded]) :is(#map-tools, #layers-panel, #map-legend) { visibility: hidden; }
   /* touch targets: every control in the panel is at least 44 px tall (spec 10.3) */
-  .btn, .link-btn, .chip, .results button { min-height: var(--touch); }
+  .btn, .link-btn, .chip { min-height: var(--touch); }
   .link-btn { min-width: var(--touch); display: inline-flex; align-items: center; }
 }
 
@@ -297,20 +284,21 @@ details.help p { margin: 0 0 var(--s2); }
    - under 420 px of stage: Reset sits just under the row at the right instead of widening it, so the row never reshuffles when Reset
      appears, and the row never holds more than it can fit with at least 4 px to spare. */
 #view-switch .vw-long, .tool-long { display: none; }
-@media (min-width: 680px) and (max-width: 899px), (min-width: 1160px) { #view-switch .vw-long, .tool-long { display: inline; } }
-@media (max-width: 679px), (min-width: 900px) and (max-width: 1159px) {
+/* the long labels need the whole width: a short landscape window (a phone on its side, or a desktop at 200% zoom) shares it with the strip */
+@media (min-width: 680px) and (max-width: 899px) and (not ((orientation: landscape) and (max-height: 500px))), (min-width: 1160px) { #view-switch .vw-long, .tool-long { display: inline; } }
+@media (max-width: 679px), (min-width: 900px) and (max-width: 1159px), (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
   #view-switch { display: inline-grid; grid-template-columns: repeat(4, minmax(48px, 1fr)); }
   #view-switch button { min-width: 48px; padding: 0 4px; font-size: 12px; }
   #map-tools .tool-btn { padding: 0 8px; font-size: 12px; }
 }
 @media (max-width: 419px) { #btn-reset { position: absolute; top: calc(100% + var(--s2)); right: 0; } } /* 8 px under the row: the slot lenses/jet.js keeps clear for it */
-/* under 360 px: cells of 44 px (the touch minimum), 11 px labels, tighter gutters */
+/* under 360 px: cells of 44 px (the touch minimum), 12 px labels, tighter gutters */
 @media (max-width: 359px) {
   #map-tools { left: var(--s2); right: var(--s2); gap: var(--s1); }
   .tools-end { gap: var(--s1); }
   #view-switch { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
-  #view-switch button { min-width: 44px; padding: 0 3px; font-size: 11px; }
-  #map-tools .tool-btn { padding: 0 6px; font-size: 11px; }
+  #view-switch button { min-width: 44px; padding: 0 3px; font-size: 12px; }
+  #map-tools .tool-btn { padding: 0 6px; font-size: 12px; }
 }
 
 /* The collapsed phone legend (W3-11's one 36 px row) is as wide as its words: title, mini scale and "What is this?". A full-width

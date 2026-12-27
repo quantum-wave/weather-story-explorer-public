@@ -4,6 +4,8 @@
 // forecasts"; the readout names the zone, "Day n of N" and the run, and says "between model steps" off a step; a release eases to a
 // step; the phone timeline is 56 px at peek and full and 72 px at half with text that fits. Known-positive mutants:
 // tests/mutations/M-timeline-1.json (track from the single run after day 7) and M-timeline-2.json (51 forecasts without a mean).
+import { click, tap } from '../lib/input.mjs';
+
 export const id = 'S-TIMELINE';
 export const freshProfile = true;
 export const timeoutMs = 90000;
@@ -116,16 +118,17 @@ export async function run({ page, baseUrl, assert, fixture }) {
     const q = (s) => document.querySelector('#timeline ' + s);
     const on = { l1: q('.tl-line1').textContent, l2: q('.tl-line2').textContent, between: document.getElementById('timeline').dataset.between };
     clock.seek(37.5); await new Promise((r) => setTimeout(r, 60));
-    const off = { l2: q('.tl-line2').textContent, between: document.getElementById('timeline').dataset.between };
+    const off = { l2: q('.tl-line2').textContent, cut: q('.tl-line2').scrollWidth - q('.tl-line2').clientWidth, between: document.getElementById('timeline').dataset.between };
     clock.seek(36);
     const mm = __wse.data.getManifest(), cl = mm.sample ? mm.cases?.[__wse.data.activeCase()]?.label : '';
-    return { on, off, run: kind.runLabel(mm) + (cl ? ' · sample: ' + cl : ''), range: clock.range(), rangeText: q('.tl-range').textContent }; })()`);
+    return { on, off, run: cl ? "Sample: " + cl + " · not live" : kind.runLabel(mm), range: clock.range(), rangeText: q('.tl-range').textContent }; })()`);
   assert.match(ro.on.l1, /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})? · \d{1,2}(:\d\d)? (am|pm)( [A-Z]{2,5}| GMT[+-]\d+)?$/, tag('line 1: local date, time and the zone name: ' + ro.on.l1));
   assert.ok(!/\b\d\dZ\b/.test(ro.on.l1 + ro.on.l2), tag('no bare UTC hour beside a local date'));
   const of = Math.ceil((ro.range[1] - ro.range[0]) / 24);
   assert.equal(ro.on.l2, `Day 2 of ${of}` + (ro.run ? ` · ${ro.run}` : ''), tag('line 2: lead and the run, from runLabel(): ' + ro.on.l2));
   assert.equal(ro.on.between, '0'); assert.equal(ro.off.between, '1');
   assert.ok(/between model steps/.test(ro.off.l2), tag('paused off a step: ' + ro.off.l2));
+  assert.ok(ro.off.cut <= 1, tag(`the longest line 2 is not cut (${ro.off.cut} px over): ${ro.off.l2}`));
   assert.ok(/^\d+ days?$/.test(ro.rangeText), tag('the range is text: ' + ro.rangeText));
   assert.equal(await page.eval(`document.querySelectorAll('#timeline .tl-range-opt').length`), 0, tag('no range control unless the map is expanded'));
 
@@ -215,6 +218,21 @@ export async function run({ page, baseUrl, assert, fixture }) {
     assert.equal(v.speed, 'none', tag('speed menu is not on the phone timeline'));
     assert.ok(v.overflowX <= 0, tag(`${snap}: no horizontal page scroll`));
   }
+  // the glyph buttons' tooltips stay on the screen, show for a mouse and not for a finger (whose :hover outlives the tap)
+  const tips = () => page.eval(`['.tl-play', '.tl-prev', '.tl-next'].map((q) => { const e = document.querySelector('#timeline ' + q), r = e.getBoundingClientRect(), c = getComputedStyle(e, '::after'), n = (k) => parseFloat(c[k]) || 0;
+    const w = n('width') + (c.boxSizing === 'border-box' ? 0 : n('paddingLeft') + n('paddingRight') + n('borderLeftWidth') + n('borderRightWidth')), x = r.left + e.clientLeft + n('left'); return { q, x, r: x + w, vw: innerWidth, o: +c.opacity }; })`);
+  for (const t of await tips()) assert.ok(t.r - t.x > 20 && t.x >= 0 && t.r <= t.vw, tag(`phone: the tooltip of ${t.q} stays on the screen (${t.x} to ${t.r} of ${t.vw} px)`));
+  // the finger first: once a mouse has been on the page, headless Chrome drops :hover after a tap and the check could not fail
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await tap(page, '#timeline .tl-next');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await page.eval(`document.querySelector('#timeline .tl-next').matches(':hover')`), true, tag('phone: the tap leaves :hover behind (else the next line proves nothing)'));
+  assert.equal((await tips())[2].o, 0, tag('phone: no tooltip is left standing after a tap'));
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await click(page, '#timeline .tl-next');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await tips())[2].o, 1, tag('phone: a mouse over the next-step button shows its tooltip'));
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', buttons: 0 });
   assert.ok(heights.half.dayFit, tag('ruler labels stay inside the track: ' + heights.half.dayLefts));
 
   // ---- phone readout between steps: the whole phrase is visible, not cut by an ellipsis (every snap that shows the readout)

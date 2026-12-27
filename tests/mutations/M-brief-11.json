@@ -7,5 +7,5 @@
     "S-BRIEF-LINK"
   ],
   "expect": "killed",
-  "note": "The end card offers 'Copy link to this briefing' for a briefing whose place the link cannot name (a person). Killed by S-BRIEF-LINK (a person briefing offers no link)."
+  "note": "The end card offers 'Copy link' for a briefing whose place the link cannot name (a person). Killed by S-BRIEF-LINK (a person briefing offers no link)."
 }

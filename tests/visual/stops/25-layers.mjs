@@ -1,19 +1,16 @@
 // Tour stop 25: the Layers panel on the 15-day synthetic run, where every lens has its field: all six lenses listed, and at day 10 the
 // Uncertain areas switch locked on with its reason, on the Night ground (Josh points 5 and 15; DESIGN-SPEC 6.1). Owner W4-01.
-// gate:false only while the shell's own layout failures stand (see mvpReason); W5-03 fails on any ungated stop.
-import { mustBeVisible } from '../lib/steps.mjs';
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 
 export default {
   id: '25-layers',
   owner: 'W4-01',
-  gate: false,
-  mvpFails: [1],
-  mvpReason: "measured on the page behind the panel, not on the panel: the strip's day cells overlap their initials and labels (desktop). W3-04 and W3-07 own those.",
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls, ['.wse-sheet-root', '*']],
   data: 'synthetic-15d',
   ground: 'night',
   theme: 'dark',
-  allowOverlap: [['#map', '*'], ['.wse-sheet-root', '*']],
   async run(page, inp, { snap }) {
     await page.eval(`__wse.store.set({ ground: 'night', theme: 'dark', t: 240 })`);
     await inp.wait(900);

@@ -1,0 +1,11 @@
+{
+  "id": "shell-10",
+  "file": "site/js/ui/layout.js",
+  "find": " || card.querySelector('.skeleton')) return;",
+  "replace": ") return;",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "The sheet is measured on its loading bars, so its height jumps while the forecast loads. S-SHELL's slowed load must fail."
+}

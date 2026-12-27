@@ -82,6 +82,17 @@ export async function run({ page, baseUrl, assert, fixture }) {
     }
     assert.equal(await page.eval(`document.querySelector('#layers-panel [role=radio][aria-checked=true]').dataset.lens`), listed.filter((x) => x.avail.ok).slice(-1)[0].code, `${at}: the last choice is the one row on`);
 
+    // The legend's rebuild asks for a frame too (it may cover other plates), which would hide a map that no longer listens for these keys. So
+    // from a map at rest set each key to the value it has: the legend has nothing to rebuild, and only the map's own listening draws a frame.
+    const frames = await page.eval(`(async () => {
+      const R = __wse.renderer, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
+      const quiet = async () => { for (let i = 0, still = 0; i < 100 && still < 3; i++) { R.frameLog(true); await wait(60); still = R.frameLog().length ? 0 : still + 1; } };
+      for (const k of ['units', 'lens', 'colors', 'ground', 'theme', 'overlays', 'view', 't']) { await quiet(); R.frameLog(true); __wse.store.set({ [k]: __wse.store.get()[k] }); await wait(150); out[k] = R.frameLog().length; }
+      return out; })()`);
+    const { units: control, ...drawn } = frames;
+    assert.equal(control, 0, `${at}: a key the map does not draw from leaves it at rest (${JSON.stringify(frames)})`);
+    assert.deepEqual(Object.keys(drawn).filter((k) => !drawn[k]), [], `${at}: the map draws a frame itself for each of these keys, without the legend's help (${JSON.stringify(frames)})`);
+
     // ---------- the overlays: a switch flips its store flag; Uncertain areas is locked on beyond day 7, with its reason ----------
     await page.eval(`__wse.store.set({ lens: 'z', t: 0 })`); await sleep(300);
     await openPanel(page);

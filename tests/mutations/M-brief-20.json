@@ -1,0 +1,11 @@
+{
+  "id": "brief-20",
+  "file": "site/js/brief/card.js",
+  "find": "`${((from - 1) / total) * 100}%`",
+  "replace": "'0%'",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "The bar always starts at day 1, so days 11 to 15 are drawn as if they were the first five: a late claim looks early. S-BRIEF-CARD's 'the bar runs under exactly days' must fail."
+}

@@ -1,72 +1,148 @@
 /* brief.css (C1-03): The Briefing's card and entry pill. Colour comes only from tokens.css custom properties, both themes.
-   Phone: docked above the timeline (--brief-dock sets the gap from the stage's bottom), 12 px side margins, at most 300 px.
-   Desktop (700 px and up): 420 px wide, bottom-right of the stage, 24 px margin, at most 320 px.
-   The card reads like a bulletin: a progress rail on its top edge, a small kicker and date, a serif title, the sentences, a ruled
-   stamp that says how sure (words plus a texture that matches the timeline's zones), the strip, and text buttons. */
+   The card has the home sheet's parts in the home sheet's order: a bold name beside its quiet companion, one serif sentence, day columns
+   over the bar that says how sure, then the actions.
+   Phone: the full width, standing on the timeline (--brief-dock). Landscape phone: 400 px at the right of the map.
+   From 700 px: at most 752 px wide, bottom centre, 12 px above the timeline, clear of the legend from 900 px.
+   A card at least 620 px wide sets its words and its days side by side. The type steps ([data-type], card.js settle) keep it within its limit. */
 .brief-card {
-  position: absolute; z-index: 7; left: 12px; right: 12px; bottom: var(--brief-dock, 12px);
-  box-sizing: border-box; max-height: 300px; display: flex; flex-direction: column; gap: 4px;
-  padding: 0 14px calc(6px + env(safe-area-inset-bottom, 0px));
-  background: var(--glass-solid); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--r-sheet);
-  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  font: 400 15px/20px var(--font-ui); font-variant-numeric: tabular-nums; overflow: clip;
+  --brief-press: color-mix(in srgb, var(--text) 7%, var(--bg)); --brief-rail: var(--hairline);
+  position: absolute; z-index: 7; left: 0; right: 0; bottom: var(--brief-dock, 0px);
+  box-sizing: border-box; padding: 12px 16px 8px; container-type: inline-size;
+  color: var(--text); font: 400 15px/20px var(--font-ui); font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 -4px 12px color-mix(in srgb, var(--text) 9%, transparent));
   animation: brief-rise 240ms cubic-bezier(.2, .7, .2, 1) both;
 }
+:root[data-theme="dark"] .brief-card { --brief-press: color-mix(in srgb, var(--text) 13%, var(--surface)); --brief-rail: color-mix(in srgb, var(--text) 24%, var(--surface)); }
 @keyframes brief-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.brief-card p, .brief-card h2 { margin: 0; }
+:where(.brief-card) :where(p, h2) { margin: 0; }
 .brief-card [hidden] { display: none !important; }
+.brief-card > * { position: relative; }
+/* the ground: a layer of its own, so its top edge can ease while the words, the buttons and the map stand still */
+.brief-card > .brief-face { position: absolute; inset: 0; background: var(--surface); border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
 
-/* progress rail: one segment per chapter beat, flush with the card's top edge */
-.brief-segs { display: flex; gap: 3px; margin: 0 -14px; padding: 0 10px; height: 4px; align-items: stretch; flex: none; }
-.brief-seg { flex: 1 1 0; position: relative; overflow: hidden; background: var(--hairline); border-radius: 0 0 2px 2px; }
-.brief-seg i { position: absolute; inset: 0; background: var(--accent); transform-origin: left center; transform: scaleX(0); transition: transform 120ms linear; }
-.brief-seg[data-state="todo"] i { transform: scaleX(0); }
+/* progress: a group of marks per chapter, one mark per beat */
+.brief-segs { display: flex; gap: 12px; margin-bottom: 8px; }
+.brief-group { display: flex; flex: 1 1 0; gap: 4px; min-width: 0; }
+.brief-seg { position: relative; flex: 1 1 0; height: 4px; overflow: clip; border-radius: 2px; background: var(--brief-rail); }
+.brief-seg i { position: absolute; inset: 0; border-radius: 2px; background: var(--accent); transform-origin: left center; transform: scaleX(0); transition: transform 120ms linear; }
 
-.brief-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 3px; }
-.brief-kicker { font: 600 12px/14px var(--font-ui); color: var(--text-2); min-width: 0; }
-.brief-date { font: 400 12px/14px var(--font-ui); color: var(--text-2); text-align: right; flex: none; }
-.brief-title { font: 600 19px/27px var(--font-serif); letter-spacing: -0.005em; overflow-wrap: anywhere; }
-.brief-body { display: flex; flex-direction: column; gap: 0; }
-.brief-line { font: 400 15px/18px var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
+/* the words */
+.brief-names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.brief-kicker { font: 600 17px/22px var(--font-ui); letter-spacing: -.005em; }
+.brief-title { font: 400 15px/22px var(--font-ui); color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.brief-note { font: 400 13px/16px var(--font-ui); color: var(--text-2); }
+.brief-body { margin-top: 4px; }
+.brief-line { font: 500 24px/30px var(--font-serif); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: break-word; }
+.brief-line + .brief-line { margin-top: 2px; font: 400 15px/20px var(--font-ui); letter-spacing: 0; color: var(--text-2); text-wrap: pretty; }
+/* then and now are equal sentences: the earlier one is the quiet one */
+.brief-card[data-chapter="since"] .brief-line { font: 500 24px/30px var(--font-serif); letter-spacing: -.01em; }
+.brief-card[data-chapter="since"] .brief-line:not(:last-child) { color: var(--text-2); }
+.brief-card[data-chapter="since"] .brief-line + .brief-line { color: var(--text); }
+/* the steps a longer sentence takes, in order: the sentence, then its second line, which at the last step runs on after the first */
+.brief-card:not([data-type="1"]) .brief-line { text-wrap: pretty; }
+.brief-card[data-type="2"] .brief-line:first-child, .brief-card[data-type="2"][data-chapter="since"] .brief-line { font-size: 20px; line-height: 26px; }
+.brief-card[data-type="3"] .brief-line:first-child, .brief-card[data-type="3"][data-chapter="since"] .brief-line { font-size: 17px; line-height: 20px; }
+.brief-card[data-type="4"] .brief-line:first-child, .brief-card[data-type="4"][data-chapter="since"] .brief-line { font-size: 15px; line-height: 19px; letter-spacing: 0; }
+.brief-card[data-type="4"]:not([data-chapter="since"]) .brief-line + .brief-line { font-size: 13px; line-height: 16px; }
+.brief-card:is([data-type="5"], [data-type="6"]) .brief-body .brief-line { font-size: 13px; line-height: 16px; letter-spacing: 0; }
+.brief-card:is([data-type="5"], [data-type="6"]) .brief-body { margin-top: 1px; line-height: 16px; }
+.brief-card:is([data-type="5"], [data-type="6"]) .brief-line + .brief-line { text-wrap: wrap; }
+.brief-card[data-type="6"] .brief-line { display: inline; }
 
-/* the stamp: a ruled label, the zone's texture on the left, then words */
-.brief-card[data-chapter="end"] .brief-line + .brief-line { margin-top: 6px; } /* the end card has the room to separate its two sentences */
-.brief-stamp { display: grid; grid-template-columns: 24px 1fr; column-gap: 8px; align-items: start; box-sizing: border-box;
-  padding: 0; font: 400 12px/15px var(--font-ui); color: var(--text-2); }
-.brief-stamp-mark { display: block; width: 24px; height: 10px; margin-top: 2.5px; box-sizing: border-box; background: var(--text-2); }
-.brief-stamp[data-texture="dashed"] .brief-stamp-mark { background: var(--hairline); border-top: 2px dashed var(--text-2); }
-.brief-stamp[data-texture="hatch"] .brief-stamp-mark { background: repeating-linear-gradient(135deg, var(--text-2) 0 1.5px, transparent 1.5px 5px); border: 1px solid var(--text-3); }
-.brief-stamp-words { min-width: 0; }
-.brief-stamp-lead { font-weight: 600; color: var(--text); }
-.brief-stamp-phrase::before { content: " · "; white-space: pre; }
-.brief-stamp-cap { display: block; }
-.brief-stamp[data-texture="hatch"] .brief-stamp-cap { font-style: italic; }
+/* the opening and the end: the title is the sentence */
+.brief-card:is([data-chapter="title"], [data-chapter="end"]) .brief-names { display: block; }
+.brief-card:is([data-chapter="title"], [data-chapter="end"]) .brief-title { font: 500 28px/36px var(--font-serif); letter-spacing: -.012em; color: var(--text); }
+.brief-card[data-chapter="end"] .brief-title { margin-top: 2px; }
+.brief-card[data-chapter="end"] .brief-body .brief-line { margin-top: 0; font: 400 15px/20px var(--font-ui); letter-spacing: 0; color: var(--text-2); text-wrap: pretty; }
 
-.brief-strip { color: var(--text-2); }
+/* the date and the data label; on the phone the date over the map says when, and the chip over the map says what kind of data while it shows */
+.brief-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font: 400 13px/20px var(--font-ui); color: var(--text-2); }
+.brief-date { display: none; }
+.brief-card[data-chip] .brief-meta { display: none; }
+
+/* how sure: the week's pattern, the numbered days, the bar under the days claimed, and the words */
+.brief-proof { min-width: 0; }
+.brief-strip { margin-top: 8px; }
+.brief-strip:has(.strip-noted) { margin-top: 4px; } /* a zone's words stand over the wave: their lane counts in the card's limit */
 .brief-strip svg { display: block; width: 100%; height: auto; }
+.brief-days { display: grid; margin-top: 8px; font: 400 13px/16px var(--font-ui); color: var(--text-3); text-align: center; }
+.brief-strip:not([hidden]) + .brief-days { margin-top: 2px; }
+.brief-days b { font-weight: 600; color: var(--text); }
+.brief-bar { height: 8px; margin-top: 4px; background: linear-gradient(var(--brief-rail), var(--brief-rail)) 0 50% / 100% 1px no-repeat; }
+.brief-bar i { display: block; box-sizing: border-box; height: 100%; background: var(--text-2); }
+.brief-bar[data-texture="hatch"] i { background: repeating-linear-gradient(135deg, var(--text-2) 0 1.5px, var(--surface) 1.5px 5px); border: 1px solid var(--text-3); }
+.brief-bar[data-texture="dashed"] i { background: var(--hairline); border-top: 2px dashed var(--text-2); }
+.brief-stamp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 4px; }
+.brief-stamp-lead { flex: none; font-weight: 600; }
+.brief-stamp-phrase, .brief-stamp-cap { flex: 1 1 0; min-width: 0; color: var(--text-2); text-wrap: balance; }
+.brief-stamp[data-phrase] .brief-stamp-cap { flex: 1 0 100%; font-size: 13px; line-height: 16px; }
+.brief-stamp[data-texture="hatch"] .brief-stamp-cap { font-style: italic; }
+.brief-card[data-snug] .brief-stamp { font-size: 13px; line-height: 16px; } /* card.js settle: a wider font wrapped these words */
+/* these words change while the chapter plays: their place holds the longest of them, and a shorter one sits in its middle */
+.brief-card[data-chapter="sure"] .brief-stamp { box-sizing: border-box; margin-top: 2px; line-height: 18px; align-items: center; align-content: center; }
+.brief-card:is([data-type="5"], [data-type="6"]) .brief-strip, .brief-card:is([data-type="5"], [data-type="6"]) .brief-strip[hidden] + .brief-days { margin-top: 6px; }
+.brief-card[data-type="6"] .brief-strip, .brief-card[data-type="6"] .brief-strip[hidden] + .brief-days { margin-top: 2px; }
+.brief-card[data-type="6"] :is(.brief-bar, .brief-stamp) { margin-top: 2px; }
+.brief-card[data-type="6"][data-snug] :is(.brief-strip, .brief-strip:not([hidden]) + .brief-days, .brief-stamp) { margin-top: 0; }
 
-/* controls: text buttons, 44 px on the phone */
-.brief-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-.brief-btn { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: 0 10px; box-sizing: border-box; cursor: pointer;
-  font: 600 15px/18px var(--font-ui); color: var(--text); background: transparent; border: 1px solid var(--hairline); border-radius: var(--r-input);
-  transition: background-color 120ms ease; }
-.brief-btn:hover { background: var(--raised); }
-.brief-btn[data-primary="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.brief-btn[data-act="close"] { color: var(--text-2); border-color: transparent; }
-.brief-btn[data-act="stay"] { flex: 2 1 0; }
+/* the actions: one capsule of text buttons, and Close; 44 px on the phone */
+.brief-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.brief-card:is([data-chapter="title"], [data-chapter="end"]) .brief-controls { margin-top: 12px; }
+.brief-card[data-type="6"] .brief-controls { margin-top: 4px; }
+/* on the phone, with the data label on the card and the longest sentences, the last step also closes up the label's line */
+.brief-card[data-type="6"]:not([data-chip]) .brief-segs { margin-bottom: 4px; }
+.brief-card[data-type="6"] .brief-meta { line-height: 16px; }
+.brief-set { display: flex; flex: 1 1 0; box-sizing: border-box; min-width: max-content; max-width: 282px; border-radius: var(--r-chip); background: var(--bg); box-shadow: inset 0 0 0 1px var(--hairline); }
+.brief-btn { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 12px; cursor: pointer;
+  font: 600 15px/20px var(--font-ui); white-space: nowrap; color: var(--text); background: none; border: 0; border-radius: var(--r-chip); -webkit-tap-highlight-color: transparent; transition: background-color 120ms ease-out; }
+.brief-set > .brief-btn { flex: 1 1 auto; }
+@media (hover: hover) { .brief-btn:hover { background: var(--brief-press, var(--bg)); } }
+.brief-btn:active { background: var(--hairline); }
+.brief-btn[data-act="close"] { margin-right: -12px; color: var(--text-2); }
+.brief-btn:is([data-act="replay"], [data-act="play"]) { gap: 12px; min-height: 52px; padding: 0 20px; font-size: 16px; color: var(--on-accent); background: var(--accent); }
+.brief-btn:is([data-act="replay"], [data-act="play"]):hover { background: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
+.brief-btn:is([data-act="replay"], [data-act="play"]):active { background: var(--text-2); }
+.brief-btn .brief-pill-mark { margin-left: -4px; border-width: 6px 0 6px 10px; }
+.brief-btn[data-act="replay"] { flex: 1 0 100%; }
+.brief-mark { flex: none; display: block; width: 8px; height: 12px; }
+.brief-mark svg { display: block; width: 8px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .brief-btn:focus-visible, .brief-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.brief-card[data-state="ended"] .brief-btn { flex-grow: 1; }
+@media (max-width: 359px) { .brief-card .brief-set .brief-btn { padding: 0 8px; gap: 6px; } }
 
 /* the announcement: read by screen readers once per beat, never painted */
-.brief-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.brief-card > .brief-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@media (min-width: 700px) {
-  .brief-card { left: auto; right: 24px; bottom: var(--brief-dock-wide, 24px); width: 420px; max-height: 320px; padding: 0 16px 10px; gap: 6px; }
-  .brief-line + .brief-line { margin-top: 4px; }
-  .brief-segs { margin: 0 -16px; padding: 0 12px; }
-  .brief-btn { flex: 0 0 auto; min-height: 36px; padding: 0 16px; font-size: 14px; }
-  .brief-btn[data-act="close"] { margin-left: auto; }
-  .brief-btn[data-act="stay"] { flex: 0 0 auto; }
+/* 700 px and up: a caption under the place */
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-height: 500px) and (pointer: coarse))) {
+  .brief-card { left: max(12px, 50% - 376px); right: auto; width: min(752px, 100% - 24px); bottom: var(--brief-dock-wide, 12px); padding: 16px 24px 12px;
+    filter: drop-shadow(0 4px 12px color-mix(in srgb, var(--text) 12%, transparent)); }
+  .brief-card > .brief-face { border-radius: var(--r-sheet); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .brief-card .brief-segs, .brief-card[data-type="6"]:not([data-chip]) .brief-segs { margin-bottom: 16px; }
+  .brief-card .brief-meta, .brief-card[data-chip] .brief-meta { display: flex; flex-wrap: nowrap; white-space: nowrap; }
+  .brief-date { display: block; }
+  .brief-controls, .brief-card[data-type="6"] .brief-controls { margin-top: 12px; justify-content: flex-start; }
+  .brief-set { flex: 0 0 auto; max-width: none; }
+  .brief-card .brief-btn { min-height: 36px; padding: 0 16px; font-size: 14px; }
+  .brief-set > .brief-btn { flex: none; }
+  .brief-card .brief-btn[data-act="replay"] { flex: none; padding: 0 20px; }
+  .brief-card .brief-btn[data-act="close"] { margin-left: auto; padding: 0 12px; }
+}
+@media (min-width: 900px) and (not ((orientation: landscape) and (max-height: 500px) and (pointer: coarse))) {
+  .brief-card { left: max(344px, 50% - 376px); width: min(752px, 100% - 368px); } /* the legend stands to its left */
+}
+@container (min-width: 572px) { /* the card's 620 px less its padding */
+  .brief-main { display: grid; grid-template-columns: minmax(0, 1fr) 336px; column-gap: 24px; align-items: start; }
+  .brief-strip:has(.strip-noted) { margin-top: 2px; }
+  .brief-card:not([data-type="5"], [data-type="6"]) .brief-body { margin-top: 8px; }
+  .brief-stamp { margin-top: 8px; }
+  .brief-stamp[data-phrase] { margin-top: 4px; } /* two or three lines of words: the column stays within the card's limit */
+  /* the opening and the end have no days: the label ends their first line */
+  .brief-card:is([data-chapter="title"], [data-chapter="end"]) .brief-main { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+  .brief-card[data-chapter="end"] .brief-body { margin-top: 4px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .brief-card { left: auto; right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(var(--brief-tl, 0px) + 8px); width: min(400px, 56%); }
+  .brief-card > .brief-face { border-radius: var(--r-sheet); }
 }
 
 /* the entry pill: a text button; a triangle drawn with borders, not an icon */
@@ -77,41 +153,63 @@
 .brief-pill:hover:not(:disabled) { background: var(--raised); }
 .brief-pill:disabled { cursor: default; color: var(--text-3); border-style: dashed; box-shadow: none; }
 .brief-pill-mark { flex: none; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
-.brief-pill-new { flex: none; white-space: pre; font-weight: 700; margin-right: -8px; }
+.brief-pill-new { font-weight: 700; } /* the first word of its phrase: it wraps with it */
 .brief-pill-text { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 700px) { .brief-pill { min-height: 32px; padding-block: 4px; } }
+
+/* in the home panel, under the week: the panel's one filled button, as wide as the week */
+.play-slot > .brief-pill { display: flex; justify-content: center; gap: 12px; width: 100%; max-width: none; min-height: 52px; padding: 6px 20px; text-align: center;
+  font: 600 16px/20px var(--font-ui); color: var(--on-accent); background: var(--accent); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.play-slot > .brief-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--surface)); }
+.play-slot > .brief-pill:active:not(:disabled) { background: var(--text-2); }
+.play-slot > .brief-pill:disabled { color: var(--text-3); background: var(--bg); box-shadow: inset 0 0 0 1px var(--hairline); }
+.play-slot > .brief-pill[hidden] { display: none; }
+.play-slot > .brief-pill .brief-pill-mark { border-width: 6px 0 6px 10px; }
+.brief-pill-rest { white-space: nowrap; font-weight: 400; } /* on one line, or whole on the next */
 
 @media (prefers-reduced-motion: reduce) {
   .brief-card, .brief-card *, .brief-pill, .brief-pill * { transition: none !important; animation: none !important; }
 }
 
 .brief-pill[hidden] { display: none; }
-/* where the pill stands in the stage: bottom-left, standing on the legend (index.js sets `bottom` so it clears the legend whatever its
+/* where the pill stands when it is on the map (the panel is away): bottom-left, standing on the legend (index.js sets `bottom` so it clears the legend whatever its
    height, expanded or not). The top of the stage belongs to the view switch, the tools, the sample chip, the status line and the toasts. */
 #stage > .brief-pill { position: absolute; z-index: 6; left: 12px; bottom: 60px; }
 
 /* H8: while a briefing is open it owns the chart. The map tools and the renderer's Reset view button are hidden, the timeline stays
-   visible (the playhead and the zone textures still show) but takes no press, the legend stands above the card, and a transparent layer
+   visible (the playhead and the zone textures still show) but takes no press, the legend rides on the card, and a transparent layer
    over the chart takes the left and right thirds and blocks pan, pinch and wheel. */
 #app[data-brief] #map-tools, #app[data-brief] #btn-reset { display: none !important; }
 #app[data-brief] #timeline { pointer-events: none; }
 #app[data-brief] .mlg { pointer-events: none; }
 #brief-taps { position: absolute; z-index: 5; left: 0; right: 0; top: 0; bottom: var(--brief-tl, 0px); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 @media (max-width: 899px) {
-  #app[data-brief] .mlg { bottom: calc(var(--brief-tl, 0px) + var(--brief-card-h, 0px) + 20px); max-height: calc(100% - var(--brief-tl, 0px) - var(--brief-card-h, 0px) - 128px); }
+  #app[data-expanded][data-brief] .wse-sample-chip:not([hidden]) { max-width: calc(100% - 24px); } /* Reset view is away: 'not live' always fits */
+  /* one row, whatever it was before: it rides 8 px above the card, whose room on the map counts that row */
+  #app[data-brief] .mlg { bottom: calc(var(--brief-tl, 0px) + var(--brief-card-h, 0px) + 8px); max-height: 38px; overflow: hidden; }
+  #app[data-brief] .mlg-body { display: none; }
+}
+@media (min-width: 700px) and (max-width: 899px) { #app[data-brief] .mlg { bottom: calc(var(--brief-tl, 0px) + var(--brief-card-h, 0px) + 20px); } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  /* the card stands at the right: the chip and the legend keep to the left of it */
+  #app[data-expanded][data-brief] .wse-sample-chip:not([hidden]) { max-width: calc(100% - min(400px, 56%) - 32px); }
+  #app[data-brief] .mlg { bottom: calc(var(--brief-tl, 0px) + 8px); max-width: calc(100% - min(400px, 56%) - 32px); max-height: 38px; overflow: hidden; }
+  #app[data-brief] .mlg-body { display: none; }
 }
 
-/* C2-02: the start card a 'brief' link opens on, centred on the chart; its Play is at least 44 px tall at every width. */
+/* C2-02: the start card a 'brief' link opens on, centred on the part of the chart the sheet and the timeline leave open; its Play is at least 44 px tall at every width. */
 #stage > .brief-start {
   position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  box-sizing: border-box; width: min(360px, calc(100% - 24px)); padding: 16px; display: flex; flex-direction: column; gap: 8px;
-  background: var(--glass-solid); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--r-sheet);
-  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font: 400 15px/20px var(--font-ui);
+  box-sizing: border-box; width: min(360px, calc(100% - 24px)); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface); color: var(--text); border-radius: var(--r-sheet); font: 400 15px/20px var(--font-ui);
+  box-shadow: inset 0 0 0 1px var(--hairline), 0 4px 12px color-mix(in srgb, var(--text) 12%, transparent);
 }
 .brief-start p, .brief-start h2 { margin: 0; }
-.brief-start-kicker { font: 600 12px/16px var(--font-ui); color: var(--text-2); }
-.brief-start-title { font: 600 18px/24px var(--font-ui); overflow-wrap: anywhere; text-wrap: balance; }
-.brief-start-row { display: flex; gap: 8px; margin-top: 4px; }
-.brief-start .brief-btn { min-height: 44px; font-size: 15px; }
-.brief-start .brief-start-play { flex: 2 1 0; }
-.brief-start .brief-btn[data-act="dismiss"] { color: var(--text-2); border-color: transparent; }
+.brief-start-kicker { font: 400 13px/20px var(--font-ui); color: var(--text-2); }
+.brief-start-title { font: 500 24px/30px var(--font-serif); letter-spacing: -.01em; overflow-wrap: break-word; text-wrap: balance; }
+.brief-start-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.brief-start .brief-start-play { flex: 1 1 0; }
+.brief-start .brief-btn[data-act="dismiss"] { color: var(--text-2); }
+@media (max-width: 899px) { #stage > .brief-start { top: calc((100% - var(--sheet-h, 170px) - var(--timeline-h, 0px)) / 2); } }
+@media (max-width: 899px) and (max-height: 700px) { #stage > .brief-start { padding: 12px 16px 8px; } .brief-start-title { font-size: 20px; line-height: 26px; } .brief-start-row { margin-top: 8px; } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { #stage > .brief-start { top: calc((100% - var(--timeline-h, 0px)) / 2); } }

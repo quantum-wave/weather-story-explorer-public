@@ -173,3 +173,18 @@
 @media (prefers-reduced-motion: reduce) {
   .tl-btn, .tl-time, .tl-speed, .tl-now, .tl-thumb-dot { transition: none; }
 }
+
+/* The three glyph-only controls name themselves in a tooltip on hover and on keyboard focus (DESIGN-SPEC 3.1): the control's own
+   aria-label drawn in a pseudo-element, so it cannot go stale and needs no script.  */
+.tl-play, .tl-prev, .tl-next { position: relative; }
+.tl-play::after, .tl-prev::after, .tl-next::after {
+  content: attr(aria-label); position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 30; padding: 4px 8px; border-radius: 6px;
+  background: var(--tl-menu-bg); color: var(--tl-text); border: 1px solid var(--tl-hair); font: 500 12px/16px -apple-system, "SF Pro Text", system-ui, sans-serif;
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+}
+.tl-play:focus-visible::after, .tl-prev:focus-visible::after, .tl-next:focus-visible::after { opacity: 1; }
+/* a finger leaves :hover behind it, so a tap must not leave the words standing over the map (data-touch: time/scrubber.js) */
+.tl-root:not([data-touch]) :is(.tl-play, .tl-prev, .tl-next):hover::after { opacity: 1; }
+/* docked to the sheet, the step buttons stand at the right edge of the screen: their words grow to the left */
+.tl-root[data-dock="sheet"] :is(.tl-prev, .tl-next)::after { left: auto; right: 0; }
+@media (prefers-reduced-motion: reduce) { .tl-play::after, .tl-prev::after, .tl-next::after { transition: none; } }

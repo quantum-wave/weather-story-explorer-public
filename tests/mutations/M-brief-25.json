@@ -1,0 +1,11 @@
+{
+  "id": "brief-25",
+  "file": "site/js/brief/card.js",
+  "find": "const from = move ? groundNow() : tall; stopGround();",
+  "replace": "const from = tall;",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "A second press of Next starts the ground from the last beat's full height and the older motion's end cuts the newer one short. S-BRIEF-CARD must fail."
+}

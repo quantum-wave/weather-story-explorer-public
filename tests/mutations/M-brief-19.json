@@ -1,0 +1,11 @@
+{
+  "id": "brief-19",
+  "file": "site/js/brief/index.js",
+  "find": "    if (store.get().expanded || appEl?.hasAttribute('data-folded')) return stage;\n",
+  "replace": "",
+  "checks": [
+    "S-BRIEF"
+  ],
+  "expect": "killed",
+  "note": "The Briefing's button stays in the panel when the panel is hidden (map expanded, or the panel folded), so there is no way to start it there. S-BRIEF's placement section must fail."
+}

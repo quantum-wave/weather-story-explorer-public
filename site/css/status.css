@@ -24,11 +24,11 @@
   top: 64px; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--s3, 12px); max-width: min(420px, calc(100% - 32px)); width: max-content;
   padding: var(--s1, 4px) var(--s1, 4px) var(--s1, 4px) var(--s4, 16px); border-radius: 26px; text-align: center; min-height: 44px;
-  background: var(--scrim); border: 1px solid var(--hairline); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  color: var(--ink-2); z-index: 6;
+  background: var(--glass-solid); border: 1px solid var(--hairline); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  color: var(--ink); z-index: 6;
 }
 #map-status:empty { display: none; }
-#map-status[data-kind="error"] { color: var(--ink); border-color: color-mix(in srgb, var(--danger) 55%, var(--hairline)); }
+#map-status[data-kind="error"] { border-color: color-mix(in srgb, var(--danger) 55%, var(--hairline)); }
 .wse-status-retry { min-height: 44px; min-width: 44px; padding: 0 var(--s4, 16px); border-radius: 22px; border: 0; background: var(--ink); color: var(--bg); font-weight: 600; flex: none; pointer-events: auto; }
 .wse-status-text { min-width: 0; }
 

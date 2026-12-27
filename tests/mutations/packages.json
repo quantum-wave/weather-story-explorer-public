@@ -1,0 +1,225 @@
+{
+ "W0-01": [
+  "w0-tier"
+ ],
+ "W1-01": [
+  "tour-gate"
+ ],
+ "W1-02": [
+  "fixtures-1"
+ ],
+ "W2-01": [
+  "pipe-gate-1"
+ ],
+ "W2-02": [
+  "gaz-1"
+ ],
+ "W2-03": [
+  "audit-1"
+ ],
+ "W2-04": [
+  "isolines-1"
+ ],
+ "W2-05": [
+  "globe-1"
+ ],
+ "W2-06": [
+  "audit-2",
+  "story-1",
+  "story-2"
+ ],
+ "W2-07": [
+  "M-dates-1",
+  "pins-2"
+ ],
+ "W2-08": [
+  "sheet-1",
+  "sheet-close-instant",
+  "sheet-vv-track"
+ ],
+ "W2-09": [
+  "recorded-1"
+ ],
+ "W3-01": [
+  "field-1",
+  "field-2"
+ ],
+ "W3-02": [
+  "borders-1",
+  "audit-1"
+ ],
+ "W3-03": [
+  "audit-3",
+  "M-rotate-1"
+ ],
+ "W3-04": [
+  "shell-1",
+  "shell-2",
+  "shell-3",
+  "shell-4",
+  "shell-5",
+  "shell-6",
+  "shell-7",
+  "shell-8",
+  "shell-9",
+  "shell-10",
+  "shell-11"
+ ],
+ "W3-05": [
+  "wiring-1"
+ ],
+ "W3-06": [
+  "home-1",
+  "home-2",
+  "home-3"
+ ],
+ "W3-07": [
+  "pins-1",
+  "pins-2"
+ ],
+ "W3-08": [
+  "timeline-1",
+  "timeline-2",
+  "timeline-3"
+ ],
+ "W3-09": [
+  "data-1",
+  "data-2",
+  "data-3"
+ ],
+ "W3-10": [
+  "pipe-fields-1"
+ ],
+ "W3-11": [
+  "legend-1"
+ ],
+ "W4-01": [
+  "layers-1",
+  "layers-2",
+  "layers-3",
+  "layers-4",
+  "layers-5"
+ ],
+ "W4-02": [
+  "explain-1",
+  "explain-2",
+  "explain-3",
+  "explain-4",
+  "explain-5",
+  "explain-6",
+  "explain-7",
+  "explain-8"
+ ],
+ "W4-03": [
+  "lens-a-1"
+ ],
+ "W4-04": [
+  "lens-b-1"
+ ],
+ "W4-05": [
+  "lens-c-1",
+  "lens-c-2",
+  "lens-c-3",
+  "lens-c-4",
+  "lens-c-5",
+  "lens-c-6",
+  "lens-c-7",
+  "lens-c-8"
+ ],
+ "W4-06": [
+  "frame-1",
+  "frame-2"
+ ],
+ "W4-07": [
+  "share-1"
+ ],
+ "W4-08": [
+  "pipe-verify-1"
+ ],
+ "W4-09": [
+  "a11y-1"
+ ],
+ "W4-10": [
+  "M-world-1",
+  "M-world-2"
+ ],
+ "W5-02": [
+  "perf-1",
+  "perf-2"
+ ],
+ "W5-03": [
+  "qa-gate-1",
+  "qa-gate-2",
+  "qa-gate-3",
+  "qa-gate-4",
+  "qa-gate-5",
+  "qa-gate-6",
+  "qa-gate-7",
+  "qa-gate-8",
+  "qa-gate-9",
+  "qa-gate-10"
+ ],
+ "W5-01": [
+  "lens-c-9"
+ ],
+ "C1-01": [
+  "brief-1",
+  "brief-2"
+ ],
+ "C1-02": [
+  "brief-3",
+  "brief-4",
+  "brief-14",
+  "brief-16",
+  "brief-17",
+  "brief-18",
+  "brief-20"
+ ],
+ "C1-04": [
+  "brief-5",
+  "brief-15",
+  "brief-19"
+ ],
+ "C1-05": [
+  "brief-6",
+  "brief-7"
+ ],
+ "C2-02": [
+  "brief-8",
+  "brief-10",
+  "brief-11",
+  "brief-21",
+  "brief-22",
+  "brief-23",
+  "brief-24",
+  "brief-25",
+  "brief-26"
+ ],
+ "C2-03": [
+  "brief-9"
+ ],
+ "N24-DATE": [
+  "n24-date"
+ ],
+ "N24-ANIM": [
+  "n24-anim"
+ ],
+ "N24-ROTATE": [
+  "n24-rotate"
+ ],
+ "N24-LOOK": [
+  "n24-look"
+ ],
+ "N24-TABLE": [
+  "n24-table"
+ ],
+ "N24-SEARCH": [
+  "n24-search"
+ ],
+ "C2-01": [
+  "brief-12"
+ ],
+ "C1-03": [
+  "brief-13"
+ ]
+}

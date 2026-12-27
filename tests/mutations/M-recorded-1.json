@@ -1,0 +1,11 @@
+{
+ "id": "recorded-1",
+ "file": "tests/site/fixtures/recorded/manifest.json",
+ "find": "\"sample\": true,",
+ "replace": "\"sample\": false,",
+ "checks": [
+  "S-RECORDED"
+ ],
+ "expect": "killed",
+ "note": "W2-09 recorded sample: the recorded run is presented as live (sample false), the one-dataset-per-screen honesty rule (point 8 and the consistency finding). Killed by S-RECORDED, which asserts the recording is labelled a sample."
+}

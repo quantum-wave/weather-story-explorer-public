@@ -144,8 +144,8 @@ export function createPlayer({ app, script, raf, caf, now, reduced, rate = 1, st
 
   function finish() {
     ended = true; paused = false; finished = true; stopFrames();
-    // only the full briefing marks the run as seen: a one-place briefing leaves the home pill's 'updated' badge alone
-    if (!script.solo) try {
+    // only the full briefing marks the run as seen: a one-place or a friend's briefing leaves the home pill's 'updated' badge alone
+    if (!script.solo && !script.shared) try {
       const s = storage ?? globalThis.localStorage;
       let prev = null; try { prev = JSON.parse(s.getItem(BRIEF_KEY)); } catch { /* a missing or damaged record counts as none */ }
       const plays = (Number.isFinite(prev?.plays) ? prev.plays : 0) + 1;

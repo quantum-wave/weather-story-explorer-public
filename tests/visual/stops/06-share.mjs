@@ -6,7 +6,6 @@ export default {
   id: '06-share',
   owner: 'W4-07',
   gate: true,
-  mvpFails: [],
   viewports: ['phone', 'desktop'],
   data: 'synthetic',
   async run(page, inp, { snap }) {

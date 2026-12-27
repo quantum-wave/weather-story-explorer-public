@@ -1,0 +1,11 @@
+{
+  "id": "brief-26",
+  "file": "site/js/story/strip.js",
+  "find": "(noteH ? 32 : 40)",
+  "replace": "(noteH ? 60 : 40)",
+  "checks": [
+    "S-BRIEF-SIZES"
+  ],
+  "expect": "killed",
+  "note": "A zone's words over the strip push the card past its limit, so the morning's short sentence shrinks. S-BRIEF-SIZES's morning case must fail."
+}

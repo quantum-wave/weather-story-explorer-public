@@ -1,0 +1,11 @@
+{
+ "id": "w0-tier",
+ "file": "tests/site/run.mjs",
+ "find": "if (badTier.length) {",
+ "replace": "if (false && badTier.length) {",
+ "checks": [
+  "unit:w0.runner.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W0-01 runner: an unknown --tier is accepted instead of refused (exit 2), so a typo in a workflow tier (deploy, full, network) silently runs nothing. Killed by the runner's unit test 'an unknown tier is refused'."
+}

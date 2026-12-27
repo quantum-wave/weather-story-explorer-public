@@ -4,7 +4,8 @@
 // headless Chrome, then node --test over tests/site/unit (only when no --only and the tiers include `full`).
 // A check exports `id`, optional `tier` ('deploy' | 'full' | 'network'; none means full) and optional `data`: one fixture
 // name or an array of names (a server per fixture, one result line per fixture). Default tiers: deploy,full (network
-// checks run nightly with --tier network; --no-unit skips the unit tests). --only names checks explicitly and ignores the tier. Exit 0 only if all pass.
+// checks run nightly with --tier network; --no-unit skips the unit tests; --reads-data keeps only the checks without a fixture
+// of their own, the ones that judge the --data folder). --only names checks explicitly and ignores the tier. Exit 0 only if all pass.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,7 +55,8 @@ async function main() {
   if (missing.length) { console.error('unknown check id: ' + missing.join(', ')); return 2; }
   const bad = checks.filter((c) => c.tier && !TIERS.includes(c.tier));
   if (bad.length) { console.error('check with an unknown tier: ' + bad.map((c) => `${c.id}=${c.tier}`).join(', ')); return 2; }
-  const selected = checks.filter((c) => (only ? only.includes(c.id) : tiers.includes(tierOf(c))));
+  const selected = checks.filter((c) => (only ? only.includes(c.id) : tiers.includes(tierOf(c)))).filter((c) => !args.includes('--reads-data') || !c.data);
+  if (!selected.length) { console.error('no check selected'); return 2; }
 
   server = await startServer({ dataDir });
   const baseUrl = server.baseUrl;

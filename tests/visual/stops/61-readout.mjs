@@ -13,8 +13,7 @@ export default {
   data: 'synthetic-15d',
   ground: 'paper',
   theme: 'light',
-  allowOverlap: [['#map', '*'], ['.rdo-dot', '*'], ['rect.strip-day', 'svg.strip text'], ['rect.strip-end', 'svg.strip text']], // the strip's label-over-cell overlap is W3-06's (30-home allows it)
-  allowTarget: ['#map-legend .mlg-toggle', '#map-legend .mlg-what'], // the 36 px legend row is W3-11's (10-shell allows it too)
+  allowOverlap: [['#map', '*'], ['.rdo-dot', '*']],
   async run(page, inp, { snap }) {
     await page.eval(`localStorage.setItem('wse.v1.prefs', JSON.stringify({ coachSeen: ['drag', 'play', 'tap'] }))`);
     await mustBeVisible(page, '#map', 'the map');

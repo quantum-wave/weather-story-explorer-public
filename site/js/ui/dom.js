@@ -16,6 +16,21 @@ export function h(tag, props = {}, ...kids) {
   }
   return e;
 }
+/** A sentence as nodes with every date ("Sun 22 Nov", "Mon 5") kept on one line; its text is unchanged. */
+const DATED = /\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}(?: (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))\b/g;
+/** The same text with its dates held together by no-break spaces: what a balanced sentence needs, since balancing ignores nowrap spans. */
+export const heldDates = (text) => String(text ?? '').replace(DATED, (m) => m.replace(/ /g, '\u00a0'));
+export function dated(text) {
+  const out = document.createDocumentFragment(), t = String(text ?? '');
+  let i = 0;
+  for (const m of t.matchAll(DATED)) {
+    if (m.index > i) out.append(t.slice(i, m.index));
+    const s = document.createElement('span'); s.className = 'nowrap'; s.textContent = m[0]; out.append(s);
+    i = m.index + m[0].length;
+  }
+  if (i < t.length) out.append(t.slice(i));
+  return out;
+}
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 

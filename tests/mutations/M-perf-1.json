@@ -1,0 +1,11 @@
+{
+  "id": "perf-1",
+  "file": "tests/perf/gate.mjs",
+  "find": "else if (!(ph.frames.p95 <= budgets.frameP95Ms)) {",
+  "replace": "else if (ph.frames.p95 > budgets.frameP95Ms * 1.5) {",
+  "checks": [
+    "unit:tests/perf/gate.test.mjs"
+  ],
+  "expect": "killed",
+  "note": "The frame budget is judged at one and a half times its number (and a NaN p95 passes). Killed by the gate's own unit tests."
+}

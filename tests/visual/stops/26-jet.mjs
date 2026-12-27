@@ -2,8 +2,7 @@
 // Judge line: no grid-cell blockiness at either zoom (the recording is a 1 degree global field: smooth bands and smooth isotachs, no
 // stair-stepped band edges), with ec_medium_mslp_wind200.png (REF-22) beside it for the yellow-to-green ramp. The pixel measurements
 // are S-LENS-A; this stop puts the picture on the contact sheet. Owner W4-03.
-// gate:false only because of the shell's own layout failures (see mvpReason); W5-03 fails on any ungated stop.
-import { mustBeVisible } from '../lib/steps.mjs';
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 import { startServer } from '../../site/lib/server.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -14,15 +13,13 @@ const RECORDED = fileURLToPath(new URL('../../site/fixtures/recorded', import.me
 export default {
   id: '26-jet',
   owner: 'W4-03',
-  gate: false,
-  mvpFails: [1, 5],
-  mvpReason: "measured on the MVP shell, not on the lens: the strip's day cells overlap their initials (desktop) and the view-switch buttons are 40 px tall (phone). W3-04/W3-05 own those.",
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls],
   data: 'synthetic', // the stop opens the recorded fixture itself (see RECORDED)
   ground: 'paper',
   theme: 'light',
   reference: 'ec_medium_mslp_wind200.png',
-  allowOverlap: [['#map', '*']],
   async run(page, inp, { snap }) {
     const srv = await startServer({ dataDir: RECORDED });
     try {

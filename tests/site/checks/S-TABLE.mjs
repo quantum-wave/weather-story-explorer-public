@@ -236,10 +236,13 @@ export async function run({ page, baseUrl, assert, fixture, dataDir, newPage }) 
       await p.eval(`__wse.store.set({ range: ${r} })`); await sleep(900);
       const g = await read(p);
       judge(assert, g, tag(`390 x 844, range ${r}:`));
-      if (g.cols.length * 56 > g.W.w) {
+      // a week is seven whole columns side by side on a 390 px phone; a longer range scrolls, seven whole days at a time
+      const whole = () => g.cols.filter((c) => c.box.l >= g.W.l - 0.5 && c.box.r <= g.W.r + 0.5).length;
+      if (r === 7) assert.ok(!g.scrolls && g.max <= 0 && whole() === g.cols.length, tag(`the week shows whole on the phone, nothing to scroll: ${whole()} of ${g.cols.length}, ${g.max} px over`));
+      if (g.cols.length > 7) {
         assert.ok(g.scrolls && g.max > 0, tag(`range ${r} on the phone scrolls sideways`));
         const col = g.cols[0].box.w;
-        assert.ok(g.cols.filter((c) => c.box.l >= g.W.l - 0.5 && c.box.r <= g.W.r + 0.5).length >= 5, tag('five whole days show at once on a 390 px phone'));
+        assert.ok(g.cols.filter((c) => c.box.l >= g.W.l - 0.5 && c.box.r <= g.W.r + 0.5).length >= 7, tag('seven whole days show at once on a 390 px phone'));
         for (const to of [g.max, 130]) {
           await p.eval(`document.querySelector('#sec-week .strip-wrap').scrollTo({ left: ${to}, behavior: 'instant' })`); await sleep(900);
           const s = await read(p);

@@ -66,8 +66,8 @@ export async function run({ page, baseUrl, assert, newPage }) {
   const sec = await p2.eval(`document.getElementById('sec-week').textContent`);
   assert.ok(sec.includes('Where are you?') && sec.includes('Add your city to see your own week.') && !sec.includes('Where are you? Add your city') && !sec.includes('Your week'), 'friend card: ' + sec);
   assert.equal(await p2.eval(`__wse.store.get().focus?.label`), 'San Francisco', 'the linked place is focused');
-  const kick = await p2.eval(`document.querySelector('#focus-card .kicker')?.textContent || ''`);
-  assert.ok(kick && !/^(.+) · \\1$/.test(kick), 'the place is named once in the focus kicker: ' + kick);
+  const kick = await p2.eval(`document.querySelector('#focus-card .kicker-text')?.textContent || ''`);
+  assert.ok(kick && !/^(.+) · \1$/.test(kick), 'the place is named once in the focus kicker: ' + kick);
   await p2.close();
   assert.deepEqual(page.errors(), [], JSON.stringify(page.errors()));
 }

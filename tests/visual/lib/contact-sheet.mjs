@@ -75,6 +75,6 @@ ${rows.join('\n')}
 </body></html>`;
   const file = path.join(outDir, 'contact-sheet.html');
   fs.writeFileSync(file, html);
-  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ platform, frames: frames.map((f) => ({ stop: f.stop, owner: f.owner, gate: f.gate, viewport: f.viewport, name: f.name, error: f.error, stable: f.stable, note: f.note || '', failing: f.layout.failing, offenders: f.layout.offenders, counts: f.layout.counts, diff: f.diff && { exceeds: f.diff.exceeds, changedFraction: f.diff.changedFraction, tolerance: f.diff.tolerance, note: f.diff.note }, baseline: !!f.baseline })) }, null, 1));
+  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ platform, frames: frames.map((f) => ({ stop: f.stop, tags: f.tags || [], owner: f.owner, gate: f.gate, viewport: f.viewport, name: f.name, error: f.error, stable: f.stable, note: f.note || '', failing: f.layout.failing, offenders: f.layout.offenders, counts: f.layout.counts, diff: f.diff && { exceeds: f.diff.exceeds, changedFraction: f.diff.changedFraction, tolerance: f.diff.tolerance, note: f.diff.note }, baseline: !!f.baseline })) }, null, 1));
   return file;
 }

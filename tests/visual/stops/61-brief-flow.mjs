@@ -5,15 +5,11 @@
 export default {
   id: '61-brief-flow',
   owner: 'C1-04',
-  gate: false,
-  mvpFails: [],
-  mvpReason: 'the briefing lies over the chart by design (the map canvas, the tap layer and the card are one stack); the contact sheet is for a human to look at',
+  gate: true,
   viewports: ['phone', 'desktop'],
   data: 'synthetic-15d',
   // the map and the tap layer lie under every control by design; the card lies over the chart; the strip's day columns are not pressable here
-  // the collapsed phone legend's toggle row is 36 px and "What is this?" 28 px high by design (DESIGN-SPEC 5.1; stops 07 and 24 list the same); under a briefing the legend takes no press
-  allowTarget: ['#map-legend .mlg-toggle', '#map-legend .mlg-what'],
-  allowOverlap: [['#map', '*'], ['#brief-taps', '*'], ['#stage', '*'], ['#brief-card', '#map-legend'], ['rect.strip-day', 'svg.strip text']],
+  allowOverlap: [['#map', '*'], ['#brief-taps', '*'], ['#brief-card', '#map-legend']],
   async run(page, inp, { snap }) {
     await page.waitFor('window.__wse && __wse.ready && __wse.storyReady', { timeout: 60000 });
     await page.eval(`(() => { const c = __wse.pins.home();

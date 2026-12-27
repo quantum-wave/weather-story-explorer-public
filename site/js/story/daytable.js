@@ -17,8 +17,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMonth = (date) => { const d = new Date(date + 'T12:00:00Z'); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
-/** The narrowest column the table uses, in px: "10 mm" with its drop, "−10°" at 20 px and a weekday head fit with air. */
-export const MIN_COL = 56;
+/** The narrowest column the table uses, in px: a whole touch target. "10 mm" and "−10°" fit in it at the table's 13 and 15 px. */
+export const MIN_COL = 44;
+/** A week: a table that scrolls shows at most this many whole days at once, so a longer range keeps the week's column width. */
+export const WEEK = 7;
 /**
  * How much of the next column shows at the right edge of a table that scrolls: the cue that there are more days. A table that
  * scrolls ends in an empty PEEK px track, so its last scroll position also rests on a column edge (the last days whole).
@@ -26,14 +28,14 @@ export const MIN_COL = 56;
 export const PEEK = 24;
 
 /**
- * Column width and how many whole columns show at once for a table `width` px wide holding `n` days: every day when they
- * fit at MIN_COL or wider (the columns then share the width); else as many whole columns as fit beside a PEEK px slice of
- * the next one, and the rest scroll sideways.
+ * Column width and how many whole columns show at once for a table `width` px wide holding `n` days: up to a week, every day
+ * when they fit at MIN_COL or wider (the columns then share the width); else as many whole columns as fit beside a PEEK px
+ * slice of the next one, a week of them at most, and the rest scroll sideways.
  */
 export function columnsFor(width, n) {
   if (!(n > 0)) return { col: width, visible: 0, scroll: false };
-  if (n * MIN_COL <= width) return { col: width / n, visible: n, scroll: false };
-  const fit = Math.max(1, Math.floor((width - PEEK) / MIN_COL));
+  if (n <= WEEK && n * MIN_COL <= width) return { col: width / n, visible: n, scroll: false };
+  const fit = Math.min(n, WEEK, Math.max(1, Math.floor((width - PEEK) / MIN_COL)));
   return { col: (width - PEEK) / fit, visible: fit, scroll: true };
 }
 
@@ -191,7 +193,6 @@ export function iconSVG(name) {
   const body = ICON_SVG[name];
   return body ? `<svg class="dt-icon dt-icon-${name}" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">${body}</svg>` : '';
 }
-const DROP = '<svg class="dt-drop" viewBox="0 0 10 12" width="8" height="10" aria-hidden="true" focusable="false"><path d="M5 1.2C3.6 3.6 2 5.4 2 7.4a3 3 0 0 0 6 0c0-2-1.6-3.8-3-6.2z"/></svg>';
 
 // ---------- the DOM ----------
 
@@ -217,7 +218,7 @@ export function dayTable(days, series = days?.series, opts = {}) {
   const root = h('div', 'daytable');
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Forecast for the coming days');
-  root.dataset.cols = String(n);
+  root.dataset.cols = String(n); if (col > 0 && col < 47) root.dataset.tight = ''; // a date all but fills a column this narrow
   if (scroll) root.classList.add('dt-scrolls');
   root.style.gridTemplateColumns = `repeat(${n}, ${Math.round(col * 100) / 100}px)${scroll ? ` ${PEEK}px` : ''}`;
   if (bands.length) {
@@ -269,7 +270,7 @@ export function dayTable(days, series = days?.series, opts = {}) {
     else if (['ridge', 'trough', 'normal', 'unsure'].includes(x.icon)) temps.append(h('span', 'dt-aloft', { ridge: 'ridge', trough: 'trough', normal: 'normal', unsure: 'unsure' }[x.icon]));
     b.append(temps);
     const rain = h('span', `dt-rain dt-rain-${x.rain.kind}`);
-    if (x.rain.text) { rain.innerHTML = DROP; rain.append(document.createTextNode(x.rain.text)); rain.title = x.rain.title; }
+    if (x.rain.text) { rain.textContent = x.rain.text; rain.title = x.rain.title; }
     b.append(rain);
     const sure = h('span', 'dt-sure');
     sure.dataset.steps = String(x.steps);
@@ -287,23 +288,27 @@ export function dayTable(days, series = days?.series, opts = {}) {
 
 /**
  * A zone band's words stay put at the left edge of the visible table as it scrolls (sticky); where less of the band shows
- * than its words need, the words are hidden (.dt-band-tight) rather than cut, and the band's rule alone marks the zone.
+ * than its words need, the words are hidden (.dt-band-tight) rather than cut, and the band's rule alone marks the zone. The row
+ * keeps their height wherever the table is scrolled; only a table with no band wide enough for its words leaves it out (.dt-bands-bare).
  * Call once the table is in its scroller, and again on every scroll. Returns how many it hid.
  */
 export function fitBands(table) {
   const wrap = table?.parentElement;
   if (!wrap?.getBoundingClientRect) return 0;
   const W = wrap.getBoundingClientRect();
-  let k = 0;
+  if (!W.width) return 0; // not on screen: nothing to measure
+  let k = 0, roomy = false;
   for (const band of table.querySelectorAll?.('.dt-band') || []) {
     const text = band.querySelector('.dt-band-text');
     if (!text) continue;
     const b = band.getBoundingClientRect();
     const shown = Math.min(b.right, W.right) - Math.max(b.left, W.left);
+    if (Math.min(b.width, W.width) >= text.scrollWidth) roomy = true;
     const tight = shown < text.scrollWidth;
     band.classList.toggle('dt-band-tight', tight);
     if (tight) k++;
   }
+  table.classList.toggle('dt-bands-bare', !roomy);
   return k;
 }
 

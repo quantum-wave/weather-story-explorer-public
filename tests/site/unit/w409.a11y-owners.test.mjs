@@ -5,6 +5,11 @@ import { spawnSync } from 'node:child_process';
 import * as A from '../checks/S-A11Y.mjs';
 
 const { ownersOf, summarise, axeGated, UNMERGED_OWNERS } = A;
+// The shipped KNOWN_ lists are empty. These tests prove the identity gating on stand-in entries, put in the (mutable) lists for this
+// file only.
+for (const viewport of ['desktop', 'phone']) for (const selector of ['.tl-play', '.tl-prev', '.tl-next', '.wse-sheet-close']) A.KNOWN_TOOLTIP.push({ selector, viewport, missing: 'hover+focus', owner: 'fixture', note: 'fixture' });
+A.KNOWN_LABEL.push({ rule: 'icon-only', selector: '#sheet-handle', viewport: 'phone', owner: 'fixture', note: 'fixture' });
+A.KNOWN_AXE.push({ rule: 'aria-required-attr', target: 'Search for a city', owner: 'fixture', note: 'fixture' });
 
 const files = [
   { rel: 'site/index.html', text: '<button id="sheet-handle" class="sheet-handle" type="button" aria-label="Resize panel"><span></span></button>' },

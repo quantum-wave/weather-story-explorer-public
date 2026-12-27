@@ -1,0 +1,11 @@
+{
+ "id": "fixtures-1",
+ "file": "tests/site/fixtures/synthetic-15d/manifest.json",
+ "find": "\"run\": \"2026-11-17T00:00Z\",",
+ "replace": "\"run\": \"2026-11-18T00:00Z\",",
+ "checks": [
+  "unit:wp10.fixtures.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W1-02 fixtures: the 15-day fixture's run time drifts from the committed bytes (the live-state checks move runs by age from it). Killed by the fixture unit test, which pins the committed files byte for byte."
+}

@@ -298,6 +298,19 @@ async function dividerChecks({ page, assert, baseUrl }) {
   assert.equal(Math.round(s0.home), 486, `${label}: the default panel width at 1440 px is 486`);
   assert.equal(s0.now, '486');
   await backingOk(page, assert, `${label}: initial`);
+  // the older key 'panelW' (layout.js): builds before the automatic width wrote its fixed default, 380, on every fold, so 380 there is no
+  // choice and the panel stays automatic; any other width there was set by the viewer and is kept
+  const withLegacy = async (w) => {
+    await page.eval(`localStorage.setItem('wse.v1.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('wse.v1.prefs') || '{}'), panelW: ${w} }))`);
+    await page.goto(baseUrl);
+    await page.waitFor('window.__wse && window.__wse.storyReady === true', { timeout: 20000 });
+    return Math.round((await st()).home);
+  };
+  assert.equal(await withLegacy(380), 486, `${label}: a stored panelW of 380 is the old default, so the width stays automatic`);
+  assert.equal(await withLegacy(430), 430, `${label}: any other stored panelW is the viewer's own width`);
+  await page.eval(`(() => { const r = JSON.parse(localStorage.getItem('wse.v1.prefs')); delete r.panelW; localStorage.setItem('wse.v1.prefs', JSON.stringify(r)); })()`);
+  await page.goto(baseUrl);
+  await page.waitFor('window.__wse && window.__wse.storyReady === true', { timeout: 20000 });
   // a real mouse drag, left
   await inp.drag(page, '#divider', { by: { dx: -100, dy: 0 }, steps: 10, ms: 200 }); await sleep(300);
   let s = await st();

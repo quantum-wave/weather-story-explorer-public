@@ -1,17 +1,30 @@
-// Layout: the phone bottom sheet with three snap points (peek 170 px, half, full), the scrubber docked to its
+// Layout: the phone bottom sheet with three snap points (peek, as tall as the week and Play; half; full), the scrubber docked to its
 // top edge through --sheet-h / --timeline-h, and the map canvas sized to its stage.
 import { store } from '../state.js';
 import { prefs } from './prefs.js';
 
 export const FULL_BAR = 56; // spec 7.1: the scrubber bar that stays above the content at full
-export const PEEK_MAX = 180; // spec 11.1: the peek is as tall as its content, never more than this
+// The peek is as tall as its content: the name, the sentence, the week's seven columns and Play. That is 297 px with rain alone and
+// 345 px on a live run, whose columns add the high, the low and how sure the timing is. A zone's words ("broad pattern") add a row of 24 px
+// where its columns are wide enough to hold them. S-SHELL and S-HOME hold each to a few px of slack; PEEK_MAX is the tallest.
+export const PEEK_MAX = 374;
+// A short phone rests on less of it, so the map stays a map: the fullest of three steps that leaves OPEN_MIN px of chart between the row of
+// map tools and the legend. 'all'; 'days' (the week without its highs and lows: dates, icons, rain and how sure stay together); 'play' (the
+// name, the sentence and Play). home.css draws them from [data-rest] on the focus card.
+export const REST_STEPS = Object.freeze(['all', 'days', 'play']);
+export const OPEN_MIN = 150;
+const TINY_MAP = 100; // px of open map under which the legend counts as taken room
+const LEGEND_ROOM = 44; // the one-row legend (36 px) and the 8 px under it
+const HALF_BAR = 72; // the scrubber at half
 // The half snap puts the sheet's top edge at 58% of the viewport height. Spec 11.1 says 54%, but at 54% the chart (under the 44 px
 // header, the one row of map tools, the always-visible legend and the 72 px timeline) is about 32% of a 390 x 844 screen, under the
 // spec's own 35% guarantee. The guarantee wins: 58% is the smallest whole percent that keeps 35% (measured 35.8%). A reversible
 // default taken for Josh to overturn; S-SHELL prints the share at 54% beside it every run.
 export const HALF_TOP = 0.58;
+const HALF_GAP = 48; // half stands at least this far above the resting sheet, so a drag to it always opens something
 export const PEEK_H = PEEK_MAX; // kept for older importers
 const VIEW_ROW_H = 60; // the one row of map tools: 12 px inset plus the 48 px glass bar
+const TOOLS_H = 56; // where that row's buttons end on a phone: 12 px inset, 44 px tall
 const SNAPS = ['peek', 'half', 'full'];
 // A landscape phone is matched by its short height and touch input, not by width: a 932 x 430 iPhone Pro Max or a 915 x 412 Pixel is wider
 // than 899 px and still has no room for the desktop layout. A narrow short window with a mouse keeps the strip too.
@@ -38,26 +51,46 @@ const WIDEST_STAMP = 'Wed 30 Sep 2026 \u00b7 10:30 pm GMT+10:30'; // the longest
 
 export function mountLayout({ appEl, home, handle, stage, canvas, timeline, renderer }) {
   const headerH = () => document.getElementById('topbar')?.getBoundingClientRect().height || 44;
-  let peekH = 150; // measured from the focus card whenever the sheet is at peek
+  let peekH = parseFloat(getComputedStyle(appEl).getPropertyValue('--sheet-h')) || 297; // shell.css's guess; then measured from the focus card whenever the sheet is at peek
   function measurePeek() {
     const card = document.getElementById('focus-card');
-    if (!card) return;
+    if (!card || !card.firstElementChild || card.querySelector('.skeleton')) return; // its words are not in yet: the sheet keeps its height
     const inset = parseFloat(getComputedStyle(home).paddingBottom) || 0;
-    const natural = Math.ceil(handle.offsetHeight + card.offsetHeight + inset);
-    peekH = Math.min(PEEK_MAX, natural);
+    const edge = parseFloat(getComputedStyle(home).borderTopWidth) || 0;
+    rests = REST_STEPS.map((step) => { card.dataset.rest = step; return Math.ceil(card.offsetHeight + inset + edge); }); // the handle lies over the card's first row
+    card.dataset.rest = pickRest();
+  }
+  let rests = null; // the resting sheet's height at each step, as last measured
+  /** The step for the window as it is now, and `peekH` for it. The panel may be open: a window that changes under it needs both all the same. */
+  function pickRest() {
+    const under = (appEl.clientHeight || window.innerHeight) - headerH() - FULL_BAR; // what the chart and the sheet share
+    let i = rests.findIndex((h) => under - TOOLS_H - LEGEND_ROOM - h >= OPEN_MIN);
+    if (i < 0) i = rests.length - 1;
+    peekH = Math.min(under, rests[i]);
+    return REST_STEPS[i];
   }
   const snapHeights = () => {
     const H = appEl.clientHeight || window.innerHeight;
-    return { peek: peekH, half: Math.round(H * (1 - HALF_TOP)), full: Math.max(peekH, H - headerH() - FULL_BAR) }; // full keeps the 56 px scrubber bar (spec 7.1) above the content
+    const full = Math.max(peekH, H - headerH() - FULL_BAR); // full keeps the 56 px scrubber bar (spec 7.1) above the content
+    // a resting sheet near half the screen (a live run's columns, a zone's words, a short phone) would leave half nothing to open
+    return { peek: peekH, half: Math.min(full, Math.max(peekH + HALF_GAP, Math.round(H * (1 - HALF_TOP)))), full };
   };
   let current = store.get().sheet || 'peek';
+  /** A screen with no room for half (it would push the legend under the map tools) has two stops, rest and full. */
+  const hasHalf = () => !isPhone() || isLandscapePhone() || (appEl.clientHeight || window.innerHeight) - headerH() - TOOLS_H - LEGEND_ROOM - HALF_BAR >= peekH + HALF_GAP;
+  /** The stop a wish for `snap` lands on: without a half, an open panel stays open, whether a day was tapped or the window shrank under it. */
+  const real = (snap) => (snap === 'half' && !hasHalf() ? 'full' : snap);
+  /** One stop up (1) or down (-1), over the stops this screen has. */
+  function step(d) { const has = SNAPS.filter((s) => real(s) === s); setSnap(has[Math.min(has.length - 1, Math.max(0, has.indexOf(current) + d))]); }
 
   function setHeight(px) { appEl.style.setProperty('--sheet-h', `${Math.round(px)}px`); }
   // What the person last touched in the panel. When the sheet lowers (full to half, say after a day tap), the body keeps its scroll
   // and its lower part slides off the screen; the touched control is brought back into view once the sheet has stopped moving.
   let touched = null, keepInView = null;
   document.getElementById('home-body')?.addEventListener('pointerdown', (e) => { touched = e.target; }, { capture: true, passive: true });
-  function apply(snap) {
+  function apply(want) {
+    if (rests) pickRest();
+    const snap = real(want);
     if (isPhone() && SNAPS.indexOf(snap) < SNAPS.indexOf(current) && snap !== 'peek' && touched?.isConnected) {
       // where it sits in the body's content (a re-render may replace the element itself, as the strip does on a day tap)
       const body = document.getElementById('home-body'), r = touched.getBoundingClientRect(), b = body.getBoundingClientRect();
@@ -70,11 +103,15 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
     if (snap === 'peek') measurePeek();
     const body = document.getElementById('home-body');
     if (body) body.inert = isPhone() && shown === 'peek';
-    handle.setAttribute('aria-label', `Resize panel, now ${snap}`);
+    // the handle says what a tap does: open the panel, and from full back down to the peek (the label is visible text, so the name starts with it)
+    const tapWord = snap === 'full' ? 'Show less' : 'Show more';
+    const lab = handle.querySelector('.sh-label'); if (lab) lab.textContent = tapWord;
+    handle.setAttribute('aria-label', `${tapWord}, resize panel, now ${snap}`);
     if (land) { appEl.style.removeProperty('--sheet-h'); pad(0); }
     else if (isPhone()) { setHeight(snapHeights()[snap]); pad(snapHeights()[snap]); }
     else { appEl.style.removeProperty('--sheet-h'); pad(0); }
     timeline.dataset.dock = isPhone() ? 'sheet' : '';
+    if (store.get().sheet !== snap) store.set({ sheet: snap }); // the store always names the stop the sheet is at
     redrawWhenSettled();
   }
   // The sheet and the docked timeline reach their new place a frame or more after --sheet-h changes (a CSS transition,
@@ -110,13 +147,11 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
     const tl = timeline.getBoundingClientRect().height || 0;
     // top 56 clears the view-switch row; the view is fitted into the rectangle between it and the sheet
     // on its side the strip is beside the stage, not over it: only the scrubber takes room from the chart
-    renderer.setPadding?.({ top: isPhone() ? VIEW_ROW_H : 0, bottom: isLandscapePhone() ? Math.round(tl) : isPhone() ? Math.round(sheetPx + tl) : 0 });
+    // so small a map that its legend is most of what is left: the view is fitted above the legend too, or the focused place could stand under it
+    const H = appEl.clientHeight || window.innerHeight, tiny = current === 'peek' && H - headerH() - TOOLS_H - LEGEND_ROOM - tl - sheetPx < TINY_MAP ? LEGEND_ROOM : 0;
+    renderer.setPadding?.({ top: isPhone() ? VIEW_ROW_H : 0, bottom: isLandscapePhone() ? Math.round(tl) : isPhone() ? Math.round(sheetPx + tl + tiny) : 0 });
   }
-  function setSnap(snap) {
-    if (!SNAPS.includes(snap)) return;
-    apply(snap);
-    if (store.get().sheet !== snap) store.set({ sheet: snap });
-  }
+  function setSnap(want) { if (SNAPS.includes(want)) apply(want); }
   store.subscribe((s, p) => { if ('sheet' in p && s.sheet !== current) apply(s.sheet); });
 
   // Dragging the sheet: from the handle (a 44 px strip) or from anywhere on the focus card. A press only becomes a
@@ -145,8 +180,10 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
     if (pressed !== el) return;
     pressed = null;
     if (!dragging) {
-      if (el === handle) setSnap(SNAPS[(SNAPS.indexOf(current) + 1) % 3]); // a tap: step up, wrapping from full to peek
-      else if (current === 'peek' && !e.target.closest?.('button, a, input, textarea, select')) setSnap('half');
+      // A tap opens the whole panel, and closes it again. The half snap stands only a little above the resting sheet, so a tap that
+      // stopped there would seem to do nothing; a drag, the arrow keys and a day picked at full still reach it.
+      if (el === handle) setSnap(current === 'full' ? 'peek' : 'full');
+      else if (current === 'peek' && !e.target.closest?.('button, a, input, textarea, select')) setSnap('full');
       return;
     }
     dragging = false;
@@ -160,7 +197,7 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
     const v = b && a && b[0] > a[0] ? (a[1] - b[1]) / (b[0] - a[0]) : 0; // px per ms, up positive
     const target = nowH + v * 180;
     let best = 'peek', bd = Infinity;
-    for (const k of SNAPS) { const d = Math.abs(hs[k] - target); if (d < bd) { bd = d; best = k; } }
+    for (const k of SNAPS.filter((s) => real(s) === s)) { const d = Math.abs(hs[k] - target); if (d < bd) { bd = d; best = k; } }
     setSnap(best);
   }
   for (const el of [handle, card].filter(Boolean)) {
@@ -175,7 +212,7 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
   let bt = null;
   bodyEl?.addEventListener('touchstart', (e) => {
     if (!isPhone() || isLandscapePhone() || current === 'peek' || e.touches.length !== 1) { bt = null; return; }
-    bt = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: bodyEl.scrollTop <= 0, mode: null, h: snapHeights()[current], s: [[e.timeStamp, e.touches[0].clientY]] };
+    bt = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: bodyEl.scrollTop <= 0, mode: null, snap: current, h: snapHeights()[current], s: [[e.timeStamp, e.touches[0].clientY]] };
   }, { passive: true });
   bodyEl?.addEventListener('touchmove', (e) => {
     if (!bt) return;
@@ -196,22 +233,30 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
     const t = bt; bt = null;
     if (!t || t.mode !== 'sheet') return;
     appEl.classList.remove('dragging');
+    if (current !== t.snap) { setSnap(current); return; } // the day table under the finger has already stepped the sheet (home.js armStripDrag)
     samples = t.s.map(([ts, yy]) => [ts, yy]);
     settle();
   };
   bodyEl?.addEventListener('touchend', bodyEnd);
   bodyEl?.addEventListener('touchcancel', bodyEnd);
   const card2 = document.getElementById('focus-card');
-  if (card2) new MutationObserver(() => { if (current === 'peek' && isPhone()) { measurePeek(); apply('peek'); } }).observe(card2, { childList: true, subtree: true, characterData: true });
+  if (card2) {
+    const again = () => { if (current === 'peek' && isPhone()) { measurePeek(); apply('peek'); } };
+    new MutationObserver(again).observe(card2, { childList: true, subtree: true, characterData: true });
+    let h0 = 0; // a sentence that takes another type step, or a late font, changes the height and no node
+    new ResizeObserver(() => { const h = card2.offsetHeight; if (h !== h0) { h0 = h; again(); } }).observe(card2);
+  }
   handle.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowUp') { setSnap(SNAPS[Math.min(2, SNAPS.indexOf(current) + 1)]); e.preventDefault(); }
-    else if (e.key === 'ArrowDown') { setSnap(SNAPS[Math.max(0, SNAPS.indexOf(current) - 1)]); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { step(1); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { step(-1); e.preventDefault(); }
   });
 
   // the renderer sizes its own canvas; the timeline height feeds the docked layout
   new ResizeObserver(() => { appEl.style.setProperty('--timeline-h', `${Math.round(timeline.getBoundingClientRect().height)}px`); pad(isPhone() && !isLandscapePhone() ? snapHeights()[current] : 0); redrawWhenSettled(); }).observe(timeline);
   const reapply = () => { apply(current); paintPanel(); };
   window.addEventListener('resize', reapply);
+  let appH = appEl.clientHeight; // 100dvh follows a turned phone or a browser bar a moment after 'resize', or without one
+  new ResizeObserver(() => { const h = appEl.clientHeight; if (h !== appH) { appH = h; if (isPhone()) reapply(); } }).observe(appEl);
   phoneQuery.addEventListener('change', reapply);
   landscapeQuery.addEventListener('change', reapply);
 
@@ -336,5 +381,5 @@ export function mountLayout({ appEl, home, handle, stage, canvas, timeline, rend
   }
   apply(current);
   paintPanel();
-  return { setSnap, snap: () => current, setPanelWidth: (w) => setPanel(w), foldPanel: setFolded, panelWidth: () => (folded ? RAIL_W : curW()) };
+  return { setSnap, step, snap: () => current, setPanelWidth: (w) => setPanel(w), foldPanel: setFolded, panelWidth: () => (folded ? RAIL_W : curW()) };
 }

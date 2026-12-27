@@ -80,3 +80,14 @@
 @media (prefers-reduced-motion: reduce) {
   .wse-sheet-root * { animation: none !important; transition: none !important; }
 }
+
+/* The close glyph names itself in a tooltip on hover and on keyboard focus (DESIGN-SPEC 3.1), drawn from its own aria-label. */
+.wse-sheet-close { position: relative; }
+.wse-sheet-close::after {
+  content: attr(aria-label); position: absolute; right: 4px; top: calc(100% + 2px); z-index: 2; padding: 4px 8px; border-radius: 6px;
+  background: var(--ws-text); color: var(--ws-surface); font: 500 12px/16px -apple-system, "SF Pro Text", system-ui, sans-serif;
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+}
+.wse-sheet-close:focus-visible::after { opacity: 1; }
+.wse-sheet-close:hover::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .wse-sheet-close::after { transition: none; } }

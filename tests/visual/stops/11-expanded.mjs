@@ -1,18 +1,14 @@
 // Tour stop 11: the map expanded to the whole viewport, then restored (Josh point 9; design spec 4.7 and 11.3).
 // Reached with the real control: a tap on the phone, a click on the desktop.
-import { mustBeVisible } from '../lib/steps.mjs';
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 
 export default {
   id: '11-expanded',
   owner: 'W3-05',
   // W4-06: where the browser allows it, Expand is also native fullscreen; the frame is the same either way (S-FRAME compares the rects)
-  gate: false,
-  mvpFails: [1, 5],
-  mvpReason: "the remaining offenders are not this package's (rescue 2, after the legend was lifted over the scrubber: no legend or chip " +
-    "offender left): the map canvas is focusable since W3-01 (render/index.js tabindex 0), so the layout check counts it as a control under " +
-    "every map tool; the strip's day cells overlap their initials (home.js, W3-06); the view-switch buttons are 40 px and the Layers button 39 px " +
-    "wide (shell.css, W3-04); the legend's toggle (36 px) and What is this? (28 px) are short targets (legend.css, W3-11). Set gate: true once those land",
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls],
   data: 'synthetic',
   async run(page, inp, { snap }) {
     await inp.activate('#btn-expand');

@@ -8,13 +8,21 @@ import { makeScene, needed, plan, domainFor } from './compose.js';
 import { SLICE_MS } from './sample.js';
 import { IDENTITY, clampXf, sameXf, isDefaultXf, domainBoxAt, regionalSpinLimits, spinForDrag, worldLimits, dampOver, ZOOM_MAX, padKey, NO_PAD, NH_TILT_MAX } from './view.js';
 import { dragRotate, inertia, rotateForward, solveSpinTilt } from './globe.js';
-import { loadBasemap, basemapTier } from './basemap.js';
+import { loadBasemap, basemapTier, basemapRev, onPathsReady } from './basemap.js';
 import { theme as themeTokens } from './theme.js';
 import { VIEWS } from '../contract.js';
+import { keepOutRev, onKeepOut } from './annotate.js';
 
 const FADE_MS = 300;
+const LAYER_STEP_MS = 8; // a base layer step runs while a frame has spent less than this drawing its layers (ms on the page clock)
+// A rotating frame is composed at a share of the device resolution that follows its measured cost: it starts at ROTATE_START (half, on a
+// 2x screen) and steps down the list while its recent cost is over ROTATE_SLOW_MS, and up while it is under ROTATE_FAST_MS. Never under
+// 0.7 px per CSS px.
+const ROTATE_STEPS = [1, 0.85, 0.7, 0.6, 0.5, 0.42, 0.35], ROTATE_START = 0.5, ROTATE_MIN_SC = 0.7, ROTATE_SLOW_MS = 20, ROTATE_FAST_MS = 10;
+const FRAME_LOG = 600; // frames kept in the frame log
 const MAX_DPR = 2; // 3x phones draw at 2x: a third of the pixels, hairlines stay crisp
 const REST_MS = 150; // rest quality returns this long after the last input
+const SPLIT_ABOVE_MS = 18, UNSPLIT_BELOW_MS = 12; // a motion step that costs more than the first, or less than the second, is split in two frames, or not (see composeFrame)
 const SPRING_MS = 220; // a drag past a pan limit springs back in this long
 const TAP_PX = 6, TAP_MS = 600, DOUBLE_TAP_MS = 320, DOUBLE_TAP_PX = 30;
 const KEY_DEG = 5; // arrows rotate or pan by this many degrees
@@ -25,6 +33,7 @@ const ROTATES = (v) => v === 'nh' || v === 'gl' || v === 'wm' || v === 'np'; // 
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const rot3 = (r) => [r?.[0] || 0, r?.[1] || 0, r?.[2] || 0];
+const canvasBytes = (c) => (c ? c.width * c.height * 4 : 0);
 const copyXf = (x) => ({ k: x.k, tx: x.tx, ty: x.ty, rot: rot3(x.rot) });
 const sameRot = (a, b) => a.rot[0] === b.rot[0] && a.rot[1] === b.rot[1] && (a.rot[2] || 0) === (b.rot[2] || 0);
 /** The part of the store that changes what a frame shows, as one string (both frame-cache keys use it). */
@@ -38,13 +47,19 @@ export function createRenderer(canvas) {
   let W = 0, H = 0, dpr = 1;
   let xf = IDENTITY(); // committed pan/zoom/rotation
   let live = null; // gesture or animation in flight
-  let frameXf = null, frameKey = '', lastKey = '', gen = 0;
+  let frameXf = null; // where the last composed frame sits: its transform and placement (see placed)
+  let shown = null; // what the screen canvas shows: its placement, `turn` when it is a frame at rotate quality
+  let frameKey = '', lastKey = '', lastExact = false, gen = 0;
   let pad = { top: 0, right: 0, bottom: 0, left: 0 };
   const overlays = [];
   let raf = 0, anim = 0, lastView = store.get().view, destroyed = false, restTimer = 0, coast = null;
   let firstFieldAt = 0, ensureKey = '', warmKey = '';
-  const counters = { frames: 0, composes: 0, frameMs: 0, quality: 'rest', lastInputAt: 0, restStartedAt: 0 };
+  const counters = { frames: 0, composes: 0, frameMs: 0, overlayMs: 0, blitMs: 0, quality: 'rest', lastInputAt: 0, restStartedAt: 0 };
+  const frameLog = []; // the last FRAME_LOG frames: {ms, quality, composed, crisp, stages}, for the perf gate (tests/perf) and a real phone's report
   let resetBtn = null, resetOwned = false, lastDefault = true;
+  let rotIdx = -1, rotEma = 0; // see ROTATE_STEPS
+  let splitMotion = false, motionPhaseA = false, stepMs = 0, prepared = null, composeStale = false, directDrawn = false, lastDirect = false, directKey = ''; // see SPLIT_ABOVE_MS
+  let probeFlush = false; // the perf gate: a frame's cost includes running its recorded drawing (a canvas defers it, and a phone's GPU runs it off the page's thread)
 
   // ---------- sizing ----------
   function resize() {
@@ -55,7 +70,7 @@ export function createRenderer(canvas) {
     W = w; H = h; dpr = d;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     frame.width = canvas.width; frame.height = canvas.height;
-    frameXf = null; lastKey = '';
+    frameXf = null; shown = null; lastDirect = false; lastKey = '';
     xf = clampX(xf);
     scene.clearLayers();
     requestDraw();
@@ -111,13 +126,31 @@ export function createRenderer(canvas) {
   }
 
   // ---------- drawing ----------
-  function chrome(mv, s) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  function chrome(mv, s, sc = dpr) {
+    ctx.setTransform(sc, 0, 0, sc, 0, 0);
     const proj = (ll) => mv.project(ll);
     const x = live || xf;
-    const info = { ...s, width: W, height: H, dpr, k: x.k, rot: x.rot };
+    const info = { ...s, width: W, height: H, dpr: sc, k: x.k, rot: x.rot };
+    const t0 = now();
     for (const fn of overlays.slice()) { try { fn(ctx, proj, info); } catch (e) { console.error('overlay failed', e); } }
+    counters.overlayMs = now() - t0;
   }
+  /** Close a frame: its script cost, and the stage timings of the compose it ran (zero for a frame that only moved the last one). */
+  function endFrame(t0, composed, baseMs = 0) {
+    if (probeFlush) { const tf = now(); try { ctx.getImageData(0, 0, 1, 1); } catch { /* a tainted or lost canvas */ } counters.blitMs += now() - tf; } // the frame's recorded drawing runs now, inside the frame's cost
+    const ms = now() - t0, st = scene.stats;
+    counters.frames++; counters.frameMs = ms;
+    if (counters.quality === 'motion' || motionPhaseA) {
+      if (motionPhaseA) { stepMs = ms; } // the first half of a split step: its cost waits for the second
+      else if (composed) { stepMs += ms; splitMotion = splitMotion ? stepMs > UNSPLIT_BELOW_MS : stepMs > SPLIT_ABOVE_MS; stepMs = 0; }
+    }
+    const stages = composed
+      ? { base: st.baseMs, raster: st.rasterMs + st.rasterPaintMs, contour: st.contourMs + st.contourPaintMs, label: st.labelMs, marks: st.marksMs, overlay: counters.overlayMs, cached: st.layerBlitMs, blit: counters.blitMs }
+      : { base: baseMs, raster: motionPhaseA ? st.rasterMs + st.rasterPaintMs : 0, contour: 0, label: 0, marks: 0, overlay: counters.overlayMs, cached: 0, blit: counters.blitMs };
+    logFrame({ ms, quality: motionPhaseA ? 'motion' : counters.quality, composed, crisp: composed && !motionPhaseA && counters.quality === 'rest' && !scene.hasPending(), stages });
+    counters.blitMs = 0; motionPhaseA = false;
+  }
+  function logFrame(f) { frameLog.push(f); if (frameLog.length > FRAME_LOG) frameLog.shift(); }
 
   const fadeQ = () => (!firstFieldAt || reducedMotion() ? 32 : Math.round(Math.min(1, (performance.now() - firstFieldAt) / FADE_MS) * 32));
   /** True while the time axis moves (playback, or a step or scrub in the last REST_MS): frames are composed at 'motion' quality. */
@@ -126,31 +159,109 @@ export function createRenderer(canvas) {
     if (s.t !== lastT) { lastT = s.t; tChangedAt = now(); }
     return !!s.playing || now() - tChangedAt < REST_MS;
   }
-  function composeFrame(s, x, q, moving) {
+  function composeFrame(s, x, q, moving, exact = false) {
     const mv = scene.viewFor(s.view, W, H, x, pad);
+    composeStale = false; directDrawn = false;
+    let direct = false;
     frameCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     mv.quality = 'rest';
-    const common = { s, dpr, rasterScale: dpr >= 2 ? 0.5 : 0.8, alpha: ease(q / 32) };
+    // A view that only moved (same look, a frame already on screen) draws its base layers a few steps a frame and keeps showing the
+    // old frame, moved, until they are done; a first frame, a new look or an exact request draws them at once.
+    // (a frame is on screen when the cache holds one, or the last playing step drew straight onto the canvas: then its look is directKey)
+    const layerMs = exact || !(frameXf || lastDirect) || (frameXf ? frameKey : directKey) !== looks(s) ? Infinity : LAYER_STEP_MS;
+    const common = { s, dpr, rasterScale: dpr >= 2 ? 0.5 : 0.8, alpha: ease(q / 32), exact, layerMs };
     let drewField, pending;
     if (moving) {
       // Playing or scrubbing (spec 4.2, 4.3): the half-size bilinear raster, synchronously, with contours (recomputed at most ten
       // times a second inside compose) and labels. Never the coarse-then-pop of a restarted rest job on every time step.
       abandonRest();
-      ({ drewField, pending } = scene.compose(frameCtx, mv, { ...common, quality: 'motion' }));
+      let layersPending;
+      const mOpts = { ...common, quality: 'motion' };
+      // A step that costs more than SPLIT_ABOVE_MS (a slow phone) is two frames: the raster is sampled in the first and the frame is
+      // composed from it in the second, so no frame carries both. The second frame draws the time the first sampled, even when the clock
+      // has moved on (a clock that moves every frame would otherwise never find its raster ready); the frame after it is composed again
+      // from the then current time. Fast devices, and a first frame, are not split.
+      if (splitMotion && !exact && (frameXf || lastDirect)) {
+        if (prepared && prepared.view === s.view && prepared.look === looks(s) && prepared.t !== s.t) { mOpts.s = { ...s, t: prepared.t }; composeStale = true; }
+        if (!scene.motionReady(mv, mOpts)) { prepared = { view: s.view, look: looks(s), t: s.t }; mOpts.s = s; composeStale = false; scene.prepareMotion(mv, mOpts); motionPhaseA = true; requestDraw(); return null; }
+        prepared = null;
+        mOpts.keepFit = true;
+        // The second half draws straight onto the screen canvas: the frame cache is not refreshed (it is dropped, and the first frame of a
+        // gesture or the rest frame composes it again), so there is no copy of the whole frame to the screen.
+        // Not after a turn: the canvas is still at the turn's smaller backing store and shows its last frame until this one is ready.
+        direct = atFullBacking() && (!frameXf || frameKey === looks(s));
+      }
+      ({ drewField, pending, layersPending } = scene.compose(direct ? ctx : frameCtx, mv, mOpts));
+      if (layersPending) { pumpLayers(); return null; }
       pending = false;
       clearTimeout(motionTimer);
       motionTimer = setTimeout(() => { motionTimer = 0; if (!destroyed) requestDraw(); }, REST_MS + 10); // the rest frame follows the last step
     } else {
       // The rest raster is rendered in slices of at most 12 ms (DESIGN-SPEC 4.2): a coarse field now, the crisp one a few frames later.
-      ({ drewField, pending } = scene.compose(frameCtx, mv, { ...common, quality: 'rest', sliceMs: SLICE_MS }));
+      let layersPending;
+      ({ drewField, pending, layersPending } = scene.compose(frameCtx, mv, { ...common, quality: 'rest', sliceMs: SLICE_MS }));
+      if (layersPending) { pumpLayers(); return null; }
     }
     counters.composes++; counters.quality = moving ? 'motion' : 'rest';
     if (pending) pumpRest();
     if (drewField && !firstFieldAt && !reducedMotion()) { firstFieldAt = performance.now(); requestDraw(); }
     else if (drewField && q < 32) requestDraw();
-    frameXf = copyXf(x);
+    lastDirect = direct;
+    if (direct) { directDrawn = true; frameXf = null; frameKey = ''; directKey = looks(s); return mv; }
+    frameXf = placed(x, mv);
     frameKey = looks(s);
     return mv;
+  }
+
+  /** The base layers of the view are being drawn a few steps a frame: draw again on the next one. */
+  let layersRaf = 0;
+  function pumpLayers() {
+    if (layersRaf || destroyed) return;
+    layersRaf = requestAnimationFrame(() => { layersRaf = 0; if (!destroyed) requestDraw(true); });
+  }
+  /**
+   * The canvas' backing store is `sc` device px per CSS px (the page scales it to its box). Only a rotating frame uses less than the
+   * full dpr (see drawTurn); everything else draws at the full one. Resizing a canvas clears it, so fullBacking() is called only by code
+   * that paints the whole canvas next.
+   */
+  function setBacking(sc) {
+    const w = Math.max(1, Math.round(W * sc)), h = Math.max(1, Math.round(H * sc));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  const fullBacking = () => setBacking(dpr);
+  const atFullBacking = () => canvas.width === Math.round(W * dpr) && canvas.height === Math.round(H * dpr);
+
+  /**
+   * Transform `x` as a placement: its rotation, and the scale `s` and origin (x, y) it gives the view's projection. The placement includes
+   * the padding the view is fitted into, so two frames of one rotation differ by a scale and a shift whatever the padding of each.
+   */
+  function placed(x, mv = scene.viewFor(state().view, W, H, x, pad)) {
+    const { scale, translate } = mv.base;
+    return { rot: rot3(x.rot), s: x.k * scale, x: x.k * translate[0] + x.tx, y: x.k * translate[1] + x.ty };
+  }
+  const samePlace = (a, b) => sameRot(a, b) && a.s === b.s && a.x === b.x && a.y === b.y;
+
+  /**
+   * The last composed frame, moved to where the view is now, with the overlays: what is shown while the new frame is not ready. Only a frame
+   * of the same rotation can be moved there; without one the screen keeps what it shows (a direct frame, or the last frame of a turn).
+   */
+  function blitMoved(x, s) {
+    if (!frameXf || !sameRot(frameXf, x)) return;
+    fullBacking();
+    const at = placed(x), r = at.s / frameXf.s, th = themeTokens(s.theme), tb = now();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = th.ocean; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (r === 1) {
+      // a pan: whole device pixels, so the frame is copied, not resampled (a copy at a fractional offset is a smoothed draw, about 4.5 times dearer)
+      ctx.setTransform(1, 0, 0, 1, Math.round(dpr * (at.x - frameXf.x)), Math.round(dpr * (at.y - frameXf.y)));
+      ctx.imageSmoothingEnabled = false;
+    } else ctx.setTransform(r, 0, 0, r, dpr * (at.x - r * frameXf.x), dpr * (at.y - r * frameXf.y));
+    ctx.drawImage(frame, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    counters.blitMs += now() - tb;
+    chrome(scene.viewFor(s.view, W, H, x, pad), s);
+    shown = at;
   }
 
   /** Run the sliced rest raster on successive animation frames; when it is done the frame is composed again from it. */
@@ -160,69 +271,138 @@ export function createRenderer(canvas) {
     pumpRaf = requestAnimationFrame(() => {
       pumpRaf = 0;
       if (destroyed) return;
-      const r = scene.stepPending(SLICE_MS);
-      if (r.done) { gen++; frameXf = null; lastKey = ''; requestDraw(); } else if (r.pending) pumpRest();
+      const t0 = now(), r = scene.stepPending(SLICE_MS);
+      // a slice is a frame's script cost too: the post-gesture rest raster is in the frame log, not only the composes that bracket it
+      logFrame({ ms: now() - t0, quality: 'rest', composed: false, slice: true, stages: { base: 0, raster: now() - t0, contour: 0, label: 0, marks: 0, overlay: 0, cached: 0, blit: 0 } });
+      if (r.done) gen++;
+      if (r.pending) pumpRest(); else { lastKey = ''; requestDraw(); } // done, or another compose (a share image) cancelled the job: compose again, which shows it or starts it anew
     });
   }
-  function abandonRest() { if (pumpRaf) { cancelAnimationFrame(pumpRaf); pumpRaf = 0; } scene.cancelPending(); }
+  // The coarse frame on screen is then not the finished one: without lastKey dropped, a gesture that ends where it began would find it a cache hit and keep it.
+  function abandonRest() { if (scene.hasPending()) lastKey = ''; if (pumpRaf) { cancelAnimationFrame(pumpRaf); pumpRaf = 0; } scene.cancelPending(); }
   /** The public draw(): the committed view at full quality, synchronously, so a rest raster in progress is finished now. */
   function drawNow() {
-    draw();
+    draw(true);
     if (destroyed || !scene.hasPending()) return;
     if (pumpRaf) { cancelAnimationFrame(pumpRaf); pumpRaf = 0; }
-    if (scene.stepPending(Infinity).done) { gen++; frameXf = null; lastKey = ''; draw(); }
+    if (scene.stepPending(Infinity).done) { gen++; frameXf = null; lastDirect = false; lastKey = ''; draw(true); }
   }
 
   /** Full-quality draw of the committed view, synchronously. */
-  function draw() {
+  function draw(exact = false, layersOnly = false) {
     if (destroyed) return;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (!W) resize();
     const t0 = now(), s = state();
-    if (s.view !== lastView) { lastView = s.view; xf = IDENTITY(); live = null; frameXf = null; }
-    const moving = timeMoving(s), q = fadeQ(), key = [moving ? 'm' : 'r', basemapTier(), s.t, s.lens, looks(s), s.focus ? `${s.focus.lon},${s.focus.lat},${s.focus.label}` : '', data.dataVersion(), W, H, dpr, xf.k, xf.tx, xf.ty, xf.rot[0], xf.rot[1], xf.rot[2], gen, q].join('|');
+    counters.overlayMs = 0; // a frame that paints nothing has no overlay cost
+    if (s.view !== lastView) { lastView = s.view; xf = IDENTITY(); live = null; frameXf = null; shown = null; lastDirect = false; }
+    if (!exact && needsTurn(s)) { drawTurn(xf, s, t0); requestDraw(); return; }
+    const moving = timeMoving(s), q = fadeQ(), key = [moving ? 'm' : 'r', basemapTier(), basemapRev(), keepOutRev(), s.t, s.lens, looks(s), s.focus ? `${s.focus.lon},${s.focus.lat},${s.focus.label}` : '', data.dataVersion(), W, H, dpr, xf.k, xf.tx, xf.ty, xf.rot[0], xf.rot[1], xf.rot[2], gen, q].join('|');
     // callers may ask for a draw twice for one change: compose once, blit and draw overlays each time
-    const mv = frameXf && key === lastKey ? scene.viewFor(s.view, W, H, xf, pad) : composeFrame(s, xf, q, moving);
-    lastKey = key;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(frame, 0, 0);
+    const hit = !!frameXf && key === lastKey && (lastExact || !exact);
+    // Moving the old frame costs a scaled copy of the whole screen, and a layer step about as much again. So a view that jumped (a refit, a
+    // step of the zoom buttons) is first shown moved, on a frame of its own, and its layers are drawn after it. While they are drawn the
+    // screen already shows the old frame in its place: it is painted again only when something other than the layers asked for a draw.
+    const inPlace = !!shown && !shown.turn && samePlace(shown, placed(xf));
+    const canMove = !!frameXf && frameKey === looks(s) && sameRot(frameXf, xf);
+    if (!hit && !exact && !moving && canMove && !inPlace && !scene.layersReady(scene.viewFor(s.view, W, H, xf, pad), s, dpr)) {
+      blitMoved(xf, s); pumpLayers(); endFrame(t0, false);
+      return;
+    }
+    const mv = hit ? scene.viewFor(s.view, W, H, xf, pad) : composeFrame(s, xf, q, moving, exact);
+    if (!mv) { // nothing composed: the layers are still being drawn (pumpLayers draws again), or this was the first half of a split step, which draws nothing
+      if (!motionPhaseA && !(layersOnly && inPlace)) blitMoved(xf, s);
+      endFrame(t0, false, scene.stats.baseMs);
+      return;
+    }
+    lastKey = composeStale ? '' : key; if (!hit) lastExact = exact; composeStale = false; // a frame composed for an earlier time is not the frame for this key
+    if (directDrawn) directDrawn = false; // already on the screen canvas
+    else {
+      const tb = now();
+      fullBacking();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'copy'; // the frame is opaque and replaces what is there: no blending
+      ctx.drawImage(frame, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      counters.blitMs += now() - tb;
+    }
     chrome(mv, s);
+    shown = placed(xf, mv);
     prefetch(s);
-    counters.frames++; counters.frameMs = now() - t0;
+    endFrame(t0, !hit);
   }
 
   /**
    * Draw while a gesture or animation moves. Pan and zoom transform the last composed frame (a similarity) with the overlays
-   * live. A rotating globe or hemisphere cannot be transformed: it redraws every frame at rotate quality (coarse raster, 110 m
-   * coast, 16 px lookup mesh into preallocated buffers); rest quality follows REST_MS after the last input.
+   * live. A rotating globe or hemisphere cannot be transformed: it redraws every frame at rotate quality (coarse raster, thinned 110 m
+   * coast, 16 px lookup mesh into preallocated buffers), straight onto the screen canvas whose backing store is made half the device
+   * resolution on a 2x screen for the gesture (a quarter of the pixels to fill and stroke, and the page upscales it for free: no
+   * frame of ours is drawn into another). Rest quality follows REST_MS after the last input at the full resolution.
    */
+  const rotateSteps = () => {
+    const steps = ROTATE_STEPS.filter((r) => dpr * r >= ROTATE_MIN_SC - 1e-9);
+    if (rotIdx < 0) rotIdx = dpr >= 2 && steps.includes(ROTATE_START) ? steps.indexOf(ROTATE_START) : 0;
+    rotIdx = Math.min(rotIdx, steps.length - 1);
+    return steps;
+  };
+  /**
+   * The first rotating frame of a gesture runs code that has not run for a while (the raster loop is optimised by the engine only after
+   * a few runs) and allocates its buffers: about three times a steady frame. A press on a rotating view composes one such frame into a
+   * scratch canvas first, before the finger has moved, so the first frame that is seen is a warm one. It is logged as a frame.
+   */
+  let warmCv = null, warmedAt = -1e9;
+  function warmRotate() {
+    const s = state();
+    if (!ROTATES(s.view) || !W || now() - warmedAt < 4000 || scene.hasPending()) return; // composing would cancel a rest raster in progress, and a tap needs that one
+    warmedAt = now();
+    const t0 = now(), steps = rotateSteps(), sc = dpr * steps[rotIdx], w = Math.max(1, Math.round(W * sc)), h = Math.max(1, Math.round(H * sc));
+    if (!warmCv) warmCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas');
+    if (warmCv.width !== w || warmCv.height !== h) { warmCv.width = w; warmCv.height = h; }
+    const wctx = warmCv.getContext('2d'), mv = scene.viewFor(s.view, W, H, live || xf, pad);
+    wctx.setTransform(sc, 0, 0, sc, 0, 0);
+    mv.quality = 'rotate';
+    try { scene.compose(wctx, mv, { s, dpr: sc, rasterScale: 0.25, low: true, quality: 'rotate' }); } catch (e) { console.warn('rotate warm-up failed', e.message); } finally { mv.quality = 'rest'; }
+    const st = scene.stats, ms = now() - t0;
+    logFrame({ ms, quality: 'rotate', composed: true, warm: true, stages: { base: st.baseMs, raster: st.rasterMs + st.rasterPaintMs, contour: 0, label: 0, marks: 0, overlay: 0, cached: 0, blit: 0 } });
+  }
+  /** One frame at rotate quality, straight onto the screen canvas. */
+  function drawTurn(x, s, t0) {
+    const steps = rotateSteps(), mv = scene.viewFor(s.view, W, H, x, pad), sc = dpr * steps[rotIdx];
+    setBacking(sc);
+    ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    mv.quality = 'rotate';
+    try { scene.compose(ctx, mv, { s, dpr: sc, rasterScale: 0.25, low: true, quality: 'rotate' }); } finally { mv.quality = 'rest'; }
+    counters.composes++; counters.quality = 'rotate';
+    chrome(mv, s, sc);
+    shown = { ...placed(x, mv), turn: true };
+    endFrame(t0, true);
+    rotEma = rotEma ? 0.7 * rotEma + 0.3 * counters.frameMs : counters.frameMs;
+    if (rotEma > ROTATE_SLOW_MS && rotIdx < steps.length - 1) { rotIdx++; rotEma = 0; } else if (rotEma < ROTATE_FAST_MS && rotIdx > 0) { rotIdx--; rotEma = 0; }
+    emitView();
+  }
+  /**
+   * Does the committed view need a frame at rotate quality before its rest frame? When it has turned from the last composed frame and the
+   * screen does not show it yet: the rest frame's base layers take several frames to draw, and no older frame can be moved to the new rotation.
+   */
+  function needsTurn(s) {
+    if (!shown || !(frameXf || lastDirect) || (frameXf ? frameKey : directKey) !== looks(s)) return false; // the rest frame is drawn at once
+    if (frameXf && sameRot(frameXf, xf)) return false;
+    return shown.turn ? !samePlace(shown, placed(xf)) : !sameRot(shown, xf);
+  }
   function drawLive() {
     const t0 = now(), s = state(), x = live;
-    if (ROTATES(s.view) && !sameRot(x, frameXf || xf)) {
-      const mv = scene.viewFor(s.view, W, H, x, pad);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      mv.quality = 'rotate';
-      try { scene.compose(ctx, mv, { s, dpr, rasterScale: 0.25, low: true, quality: 'rotate' }); } finally { mv.quality = 'rest'; }
-      counters.composes++; counters.quality = 'rotate';
-      chrome(mv, s);
-      counters.frames++; counters.frameMs = now() - t0;
-      emitView();
-      return;
-    }
-    if (!frameXf || frameKey !== looks(s)) { draw(); if (!live) return; }
-    const r = x.k / frameXf.k, th = themeTokens(s.theme);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = th.ocean; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(r, 0, 0, r, dpr * (x.tx - r * frameXf.tx), dpr * (x.ty - r * frameXf.ty));
-    ctx.drawImage(frame, 0, 0);
-    chrome(scene.viewFor(s.view, W, H, x, pad), s);
-    counters.frames++; counters.frameMs = now() - t0;
+    if (ROTATES(s.view) && !sameRot(x, frameXf || xf)) { drawTurn(x, s, t0); return; }
+    if (!frameXf || frameKey !== looks(s)) { draw(!frameXf); if (!live) return; } // no frame to move (a split playing step drew straight to the screen): one exact frame first
+    blitMoved(x, s);
+    endFrame(t0, false);
     emitView();
   }
 
-  function requestDraw() {
+  let asked = false; // someone other than pumpLayers wants this draw: the overlays may have changed
+  function requestDraw(forLayers = false) {
+    if (forLayers !== true) asked = true;
     if (raf || destroyed) return;
-    raf = requestAnimationFrame(() => { raf = 0; if (live) drawLive(); else draw(); });
+    raf = requestAnimationFrame(() => { const forLayersOnly = !asked; raf = 0; asked = false; if (live) drawLive(); else draw(false, forLayersOnly); });
   }
 
   // ---------- view change event and the Reset view button ----------
@@ -392,6 +572,7 @@ export function createRenderer(canvas) {
   function onDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     stopMotion();
+    warmRotate();
     pointers.set(e.pointerId, local(e));
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     const base = live || xf;
@@ -518,17 +699,19 @@ export function createRenderer(canvas) {
   // ---------- subscriptions ----------
   const unsub = store.subscribe((s, patch) => {
     if (REDRAW_KEYS.some((k) => k in patch)) {
-      if ('view' in patch && patch.view !== lastView) { lastView = patch.view; stopMotion(); xf = IDENTITY(); live = null; frameXf = null; emitView(); }
+      if ('view' in patch && patch.view !== lastView) { lastView = patch.view; stopMotion(); xf = IDENTITY(); live = null; frameXf = null; shown = null; lastDirect = false; emitView(); }
       requestDraw();
     }
   });
   const offChunk = bus.on('data:chunk', () => requestDraw());
-  const offManifest = bus.on('data:manifest', () => { scene.clear(); frameXf = null; gen++; ensureKey = ''; warmKey = ''; firstFieldAt = 0; requestDraw(); });
+  const offPaths = onPathsReady(() => { if (!destroyed) requestDraw(); }); // a rotated view's 50 m linework landed
+  const offManifest = bus.on('data:manifest', () => { scene.clear(); frameXf = null; shown = null; lastDirect = false; gen++; ensureKey = ''; warmKey = ''; firstFieldAt = 0; requestDraw(); });
+  const offKeepOut = onKeepOut(() => { if (W) requestDraw(); });
   let ro = null;
   if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => resize()); ro.observe(canvas); }
   const onWinResize = () => resize();
   if (typeof window !== 'undefined') window.addEventListener('resize', onWinResize);
-  const redrawBase = () => { scene.clear(); frameXf = null; gen++; requestDraw(); };
+  const redrawBase = () => { scene.clear(); frameXf = null; shown = null; lastDirect = false; gen++; requestDraw(); };
   loadBasemap('geo/', { onUpgrade: redrawBase }).then(redrawBase).catch((e) => console.warn('basemap failed', e.message)); // 110 m first, the 50 m swap redraws again
 
   // ---------- public API ----------
@@ -565,7 +748,7 @@ export function createRenderer(canvas) {
       if (padKey(next) === padKey(pad)) return;
       pad = next;
       // The view is fitted into what the sheet and scrubber leave free: refit, and keep a zoomed focus in view.
-      frameXf = null; lastKey = ''; live = null; scene.clearLayers();
+      lastKey = ''; live = null; scene.clearLayers(); // the old frame stays on screen, moved, while the refitted base layers are drawn a few steps a frame
       const f = state().focus, x = xf;
       if (W && f && Number.isFinite(f.lat) && x.k > 1) xf = xfCentred(f.lat, f.lon, x.k, x); else xf = clampX(x);
       requestDraw();
@@ -574,8 +757,14 @@ export function createRenderer(canvas) {
     getTransform() { return copyXf(live || xf); },
     /** Move to a transform {k, tx, ty, rot} over `ms` (0 = at once), clamped like a gesture. Resolves when it arrives. */
     setTransform(x, ms = 0) { return animateTo({ k: x.k, tx: x.tx, ty: x.ty, rot: rot3(x.rot) }, ms); },
-    /** Frame cost and counters: the scene's stage timings and `bytes`, plus frameMs (script time of the last frame), frames, composes. */
-    stats() { return { ...scene.stats, frameMs: counters.frameMs, frames: counters.frames, composes: counters.composes, quality: counters.quality, lastInputAt: counters.lastInputAt, restStartedAt: counters.restStartedAt, width: W, height: H, dpr }; },
+    /** Frame cost and counters: the scene's stage timings, `bytes` (the scene's caches and this renderer's two canvases), plus frameMs (script time of the last frame), frames, composes. */
+    stats() { return { ...scene.stats, bytes: scene.bytes() + canvasBytes(frame) + canvasBytes(warmCv), overlayMs: counters.overlayMs, frameMs: counters.frameMs, frames: counters.frames, composes: counters.composes, quality: counters.quality, lastInputAt: counters.lastInputAt, restStartedAt: counters.restStartedAt, width: W, height: H, dpr }; },
+    /** The perf gate's switch: end every frame by reading one pixel back, so the frame's cost includes the raster work a canvas defers. */
+    setFrameProbe(on) { probeFlush = !!on; },
+    /** The last frames' script costs, oldest first: [{ms, quality, composed, crisp (a rest frame with its full raster), stages: {base, raster, contour, label, marks, overlay, cached, blit}}]. `reset` empties the log. */
+    frameLog(reset = false) { const out = frameLog.slice(); if (reset) frameLog.length = 0; return out; },
+    /** The committed view's MapView (its mesh and lookup caches count toward stats().bytes): for tests and the perf gate. */
+    currentView() { if (!W) resize(); return viewNow(); },
     /** The fields behind what is drawn, at a place and the current time: {values: {fieldId: number}, t, signal: 'clear' | 'none'}. */
     sampleAt(lon, lat) {
       const s = state(), m = data.getManifest(), values = {};
@@ -620,15 +809,15 @@ export function createRenderer(canvas) {
       const mv = scene.viewFor(s.view, width, height, x);
       c2.save();
       mv.quality = 'rest';
-      scene.compose(c2, mv, { s, dpr: 1, rasterScale, alpha: 1, force: true, quality: 'rest' });
+      scene.compose(c2, mv, { s, dpr: 1, rasterScale, alpha: 1, force: true, quality: 'rest', exact: true });
       const proj = (ll) => mv.project(ll), info = { ...s, width, height, dpr: 1, k: x.k, rot: x.rot };
       for (const fn of ovs) fn(c2, proj, info);
       c2.restore();
       return { project: proj, invert: (xy) => mv.invert(xy) };
     },
     destroy() {
-      destroyed = true; cancelAnimationFrame(raf); stopMotion(); abandonRest(); clearTimeout(wheelTimer);
-      unsub(); offChunk(); offManifest(); ro?.disconnect();
+      destroyed = true; cancelAnimationFrame(raf); stopMotion(); abandonRest(); clearTimeout(wheelTimer); clearTimeout(motionTimer); cancelAnimationFrame(layersRaf);
+      unsub(); offChunk(); offManifest(); offPaths(); offKeepOut(); ro?.disconnect();
       if (typeof window !== 'undefined') window.removeEventListener('resize', onWinResize);
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);

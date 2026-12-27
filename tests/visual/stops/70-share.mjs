@@ -3,6 +3,7 @@
 // note, and the status after a copy each sit inside the visible rect of the sheet body (a clipped line passes a textContent check and
 // fails a person). With the clipboard blocked the link is selected, the sheet says "Select and copy", nothing says "Copied". Gated.
 import { mustBeVisible, openShare } from '../lib/steps.mjs';
+import { still } from '../../site/lib/input.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,7 +19,6 @@ export default {
   id: '70-share',
   owner: 'W4-07',
   gate: true,
-  mvpFails: [],
   viewports: ['phone', 'desktop'],
   data: 'synthetic',
   async run(page, inp, { snap }) {
@@ -49,6 +49,7 @@ export default {
     await page.eval(`__wse.store.set({ focus: { lat: 40.7, lon: -74, label: 'New York', kind: 'person' } })`);
     await openShare(page, inp); // the phone reaches Share through More
     await page.waitFor(`!!document.querySelector('.wse-sheet') && !!document.querySelector('.share-preview img')`, { timeout: 15000 });
+    await still(page, '.share-tab[data-kind="link"]'); // the sheet grows when the preview arrives: the tab is pressed once it is at rest
     await inp.activate('.share-tab[data-kind="link"]');
     await page.waitFor(`!!document.querySelector('.share-link')?.value`, { timeout: 8000 });
     await sleep(700);

@@ -66,12 +66,14 @@ function place(el, { keep = false } = {}) {
       .filter(([, b]) => b.width >= 2 && b.height >= 2 && b.left < x1 && b.right > x0);
     const clear = (top) => top >= ins.top + GAP / 2 && top + h <= vh - ins.bottom - GAP / 2 &&
       !controls.some(([e, b]) => b.top < top + h + GAP / 2 && b.bottom > top - GAP / 2 && seenIn(e, x0, top - GAP / 2, x1, top + h + GAP / 2));
-    if (keep && el.style.top && clear(parseFloat(el.style.top))) return;
+    // `top` counts from the region's own container (the map stage, under the header), the measuring from the window
+    const from = el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).top) || 0);
+    if (keep && el.style.top && clear(parseFloat(el.style.top) + from)) return;
     const below = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b && b.height > 0 ? Math.ceil(b.bottom + GAP) : null; };
     const tries = [below('map-tools'), below('sheet-handle'), Math.floor(vh - ins.bottom - GAP - h)];
     for (let y = Math.ceil(ins.top + GAP); y + h <= vh - ins.bottom; y += GAP) tries.push(y);
     const at = tries.find((y) => y != null && clear(y));
-    if (at != null) el.style.top = at + 'px';
+    if (at != null) el.style.top = at - from + 'px';
   } finally { el.style.visibility = was; }
 }
 

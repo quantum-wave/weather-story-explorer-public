@@ -13,7 +13,8 @@ if [ -z "$PY" ]; then
   if [ -x .venv/bin/python ]; then PY="$PWD/.venv/bin/python"
   else PY=python3; fi
 fi
-# every step that runs Python uses the same interpreter: the site's fixture-regeneration unit test reads WSE_PYTHON (P11)
+# every step that runs Python uses the same interpreter: the site's fixture-regeneration unit test and the mutation gate's
+# py: checks read WSE_PYTHON
 export WSE_PYTHON="$PY"
 # site/data/ is built locally and git-ignored: in a clean clone or CI it is absent. Say so and skip its checks explicitly.
 if [ ! -f site/data/manifest.json ] && [ -z "${WSE_SKIP_SITE_DATA:-}" ]; then
@@ -38,9 +39,18 @@ case " $* " in
 esac
 if [ -f tests/scripts/bootstrap.test.sh ]; then echo "== scripts =="; bash tests/scripts/bootstrap.test.sh || rc=1; fi
 echo "== input self-test =="; node tests/site/lib/input.selftest.mjs || rc=1
-# W1-01: the tour runner, layout assertions and mutation runner prove they can fail (self-tests), then the tour runs (stops whose
-# gate is false report but do not fail). The mutation gate itself (about a minute) is run on demand: node tests/mutations/run.mjs
+# W1-01 and W5-03: the tour runner, layout assertions, completeness gate, mutation runner and review page prove they can fail (self-tests
+# and unit tests), then the tour runs: every stop is gated, every required state must be seen at both sizes (tests/visual/lib/coverage.mjs),
+# and the morning review page is built from it. The mutation gate itself (minutes: it re-runs browser checks per mutant) runs in CI beside
+# the suite (test.yml, job mutations) and here on request: WSE_MUTATIONS=1 bash tests/run_all.sh, or node tests/mutations/run.mjs
 echo "== visual and mutation self-tests =="; node tests/visual/lib/selftest.mjs || rc=1; node tests/mutations/run.mjs --selftest || rc=1
+echo "== gate and review unit tests =="; node --test tests/visual/lib/*.test.mjs tests/mutations/lib/*.test.mjs tests/review/*.test.mjs || rc=1
+# the frame, long-task and memory budgets are measured in a throttled browser (about 3 minutes, and only a quiet machine gives numbers worth
+# judging), so the measurement runs on request: WSE_PERF=1 bash tests/run_all.sh, or node tests/perf/run.mjs. Its own tests run every time.
+echo "== performance gate unit tests =="; node --test tests/perf/*.test.mjs || rc=1
+if [ -n "${WSE_PERF:-}" ]; then echo "== performance gate =="; node tests/perf/run.mjs || rc=1; fi
 echo "== visual tour =="; node tests/visual/run.mjs || rc=1
+echo "== review page =="; node tests/review/build.mjs --tour "$WSE_ARTIFACTS/visual" --out "$WSE_ARTIFACTS/review" || rc=1
+if [ -n "${WSE_MUTATIONS:-}" ]; then echo "== mutation gate =="; node tests/mutations/run.mjs || rc=1; fi
 [ $rc -eq 0 ] && echo "ALL: passed" || echo "ALL: FAILED"
 exit $rc

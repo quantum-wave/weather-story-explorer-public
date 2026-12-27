@@ -28,7 +28,7 @@ export async function run({ page, baseUrl, assert }) {
     const main = await page.eval(`document.querySelector('#timeline .tl-time-main').textContent`);
     const sub = await page.eval(`document.querySelector('#timeline .tl-time-sub').textContent`);
     assert.match(main, /Sun 1 Jan 2017|Mon 2 Jan 2017|Sat 31 Dec 2016/, 'readout is the real date: ' + main);
-    assert.ok(sub.includes('sample') && sub.includes(label), 'readout names the case: ' + sub);
+    assert.ok(/\bsample\b/i.test(sub) && sub.includes(label) && /not live/.test(sub), 'readout names the case as a sample that is not live: ' + sub);
     assert.equal(await page.eval(`!!document.querySelector('#timeline .tl-ribbon')`), false, 'no confidence ribbon from sample spread (the timeline draws none: W3-08)');
 
     // story lines: real dates, the case named, no confidence claim, no rain/air claims the sample lacks

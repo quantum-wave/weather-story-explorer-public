@@ -4,11 +4,8 @@ export default {
   id: '10-shell',
   owner: 'W3-04',
   gate: true,
-  // the open menu and popover float over the chart and panel by design; each strip column's tap target (rect.strip-day) is transparent and spans its whole column, so every label drawn in that column (day, "normal") lies inside it; text against text is still judged
-  allowOverlap: [['#map', '*'], ['svg.strip rect.strip-day', 'svg.strip text'], ['#display-menu', '#stage'], ['#display-menu', '#home'], ['#data-popover', '#stage'], ['#data-popover', '#home'], ['#data-popover', '#timeline'], ['#display-menu', '#timeline']],
-  // W3-11's collapsed phone legend: its toggle row is 36 px and "What is this?" 28 px high by design (DESIGN-SPEC 5.1, 11.1: one
-  // 36 px row; tour stop 24 records the same). Listed so the gate judges this package's controls; the tour prints them every run.
-  allowTarget: ['#map-legend .mlg-toggle', '#map-legend .mlg-what'],
+  // the open menu and popover float over the chart and panel by design
+  allowOverlap: [['#map', '*'], ['#display-menu', '#stage'], ['#display-menu', '#home'], ['#data-popover', '#stage'], ['#data-popover', '#home'], ['#data-popover', '#timeline'], ['#display-menu', '#timeline']],
   viewports: ['phone', 'desktop'],
   data: 'synthetic',
   async run(page, inp, { snap }) {

@@ -42,7 +42,7 @@ export function legendBlock(ctx, model, pal, width, { small }) {
   const { spec } = model, bar = 20, tickFont = `500 21px ${FONT_UI}`, endsFont = `500 21px ${FONT_UI}`;
   const subLines = wrapLines(ctx, spec.subtitle, small, width, 2);
   const rows = [];
-  if (spec.lineSample) rows.push({ kind: 'line', label: spec.lineSample.label, text: spec.lineSample.text });
+  if (spec.lineSample && model.lines.includes(spec.lineSample)) rows.push({ kind: 'line', label: spec.lineSample.label, text: spec.lineSample.text });
   if (model.hatch && spec.hatch) rows.push({ kind: 'hatch', text: spec.hatch });
   const h = 30 /*title*/ + 12 + bar + 8 + 26 /*ticks*/ + (spec.ends ? 28 : 0) + 8 + subLines.length * 28 + rows.length * 30;
   const draw = (x, y) => {

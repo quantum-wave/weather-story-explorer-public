@@ -1,0 +1,11 @@
+{
+ "id": "n24-table",
+ "file": "site/js/story/daytable.js",
+ "find": "if (c.wetSource === 'tp6' && c.lead > 7) return",
+ "replace": "if (c.wetSource === 'tp6' && c.lead > 10) return",
+ "checks": [
+  "unit:tests/site/unit/n24.daytable.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The day table draws a rain icon on days 8 to 10 that is surer than the day's words."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "brief-16",
+  "file": "site/js/brief/card.js",
+  "find": "    stamp.style.minHeight = `${max}px`;\n",
+  "replace": "",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "The sure chapter keeps no room for its longest caption, so the card grows and its buttons jump while the chapter plays. S-BRIEF-CARD's 'the card keeps its height under' must fail."
+}

@@ -1,0 +1,11 @@
+{
+ "id": "pipe-verify-1",
+ "file": "pipeline/reduce.py",
+ "find": "return np.hypot(layer_u.sum(axis=0), layer_v.sum(axis=0)) / G",
+ "replace": "return (np.abs(layer_u.sum(axis=0)) + np.abs(layer_v.sum(axis=0))) / G",
+ "checks": [
+  "py:tests/pipeline/test_ivt.py"
+ ],
+ "expect": "killed",
+ "note": "W4-08 pipe verify: atmospheric-river IVT takes the sum of the components instead of the vector magnitude (about 40% too high on a diagonal flow), which puts a weak river in a strong category. Killed by the IVT hand-calculation tests."
+}

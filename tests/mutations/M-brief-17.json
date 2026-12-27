@@ -1,0 +1,11 @@
+{
+  "id": "brief-17",
+  "file": "site/js/brief/card.js",
+  "find": "    else fitType(card,",
+  "replace": "    else if (false) fitType(card,",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "A long sentence keeps the largest type, so the card grows past its limit over the map. S-BRIEF-CARD's height limit (296 px on the phone, 236 on the desktop) must fail."
+}

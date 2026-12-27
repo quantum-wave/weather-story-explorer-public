@@ -1,0 +1,11 @@
+{
+ "id": "pipe-fields-1",
+ "file": "pipeline/fetch.py",
+ "find": "return f\"{end - PR_WINDOW_H}-{end}\"",
+ "replace": "return f\"{end - PR_WINDOW_H + 12}-{end}\"",
+ "checks": [
+  "py:tests/pipeline/test_prob.py"
+ ],
+ "expect": "killed",
+ "note": "W3-10 pipe fields: the rain-probability window request is a 12 h window instead of the 24 h one the probability products carry, so the index lines asked for do not exist. Killed by the window tests."
+}

@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-10",
+ "file": "tests/mutations/lib/rules.mjs",
+ "find": "for (const pkg of required) if (!Object.prototype.hasOwnProperty",
+ "replace": "for (const pkg of []) if (!Object.prototype.hasOwnProperty",
+ "checks": [
+  "unit:tests/mutations/lib/rules.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 mutation gate: a package deleted from packages.json no longer fails the gate. Killed by the rules' deleted-package known-positive."
+}

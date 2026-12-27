@@ -1,5 +1,6 @@
 // The Briefing, wired into the app (C1-04). One call, mountBriefing(app), from main.js after the story is ready:
-//   builds the script from the live app (script.js gatherInput + buildScript), shows the entry pill in the stage, and on open connects
+//   builds the script from the live app (script.js gatherInput + buildScript), shows the entry button in the home panel (on the map when the
+//   panel does not show it), and on open connects
 //   the player (player.js) to the card (card.js). While open the briefing owns the chart (rule H8): the map tools are hidden, the
 //   timeline is inert, a transparent tap layer takes the left and right thirds and blocks pan, pinch and wheel, and one capture-phase
 //   key handler on window takes Space, the arrows, Escape, F, 1-4, plus, minus and 0 so none of them reaches the app.
@@ -13,6 +14,9 @@ import { createPlayer } from './player.js';
 import { mountCard, mountStartCard } from './card.js';
 import { copyLink, linkPlace, openedBrief } from '../links.js';
 import { mountPill } from './pill.js';
+import { addKeepOut, keepOutChanged } from '../render/annotate.js';
+import { dateLabel } from '../story/localday.js';
+import { isLandscapePhone } from '../ui/layout.js';
 
 const CSS_HREF = new URL('../../css/brief.css', import.meta.url).href;
 const SWALLOW = new Set([' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'f', 'F', '1', '2', '3', '4', '+', '=', '-', '_', '0']);
@@ -86,6 +90,8 @@ export function mountBriefing(app) {
   const stage = document.getElementById('stage') || document.body;
   const appEl = document.getElementById('app');
   let input = null, script = null, st = null, building = 0, opening = false, destroyed = false, rebuildTimer = 0;
+  let startCard = null, played = false; // the start card of a 'brief' link (see offerFromLink); a briefing has been played on this page
+  let retries = 3;
   const api = { testRate: 1 };
 
   // ---------- the pill ----------
@@ -100,11 +106,34 @@ export function mountBriefing(app) {
     if (!script) { const el = pillEl(); if (el) el.hidden = true; return; }
     const w = pillWords(app, input, script);
     pill.set({ text: w.text, isNew: w.isNew, inert: blocked() || opening });
-    const el = pillEl(); if (el) el.hidden = !!st || readoutPinned();
+    const el = pillEl(); if (el) el.hidden = !!st || (onMap() && readoutPinned());
+    noteBox();
   }
-  /** The pill stands on the legend: its bottom edge 8 px above the legend's top, or above the timeline when there is none. */
+  const onMap = () => pillEl()?.parentElement === stage;
+  /**
+   * Where the button belongs: under the week, in the resting sheet or the panel (home.js playSlot). On the map it stands in when the
+   * panel is away (expanded, folded, a link's first screen without a week) and when another place is focused and the panel is
+   * scrolled or covered so that its button is not in sight.
+   */
+  function hostOf() {
+    if (store.get().expanded || appEl?.hasAttribute('data-folded')) return stage;
+    const slot = app.home?.playSlot?.();
+    if (!slot?.isConnected) return stage;
+    if ((store.get().focus?.kind || 'home') === 'home') return slot; // the store's focus, not the panel's card: a dot on the map moves only the first
+    const r = slot.getBoundingClientRect(), b = (slot.closest('#home-body') || document.getElementById('home')).getBoundingClientRect();
+    return r.height > 0 && Math.min(r.bottom, b.bottom, innerHeight) - Math.max(r.top, b.top) >= r.height / 2 ? slot : stage;
+  }
+  /** Puts the button in its place. On the map its bottom edge is 8 px above the legend's top, or above the timeline when there is none. */
   function placePill() {
     const el = pillEl(); if (!el) return;
+    const host = hostOf();
+    if (el.parentElement !== host) {
+      const held = document.activeElement === el;
+      host.append(el);
+      if (!st) el.hidden = !script || (host === stage && readoutPinned());
+      if (held) el.focus({ preventScroll: true });
+    }
+    if (host !== stage) { el.style.bottom = el.style.visibility = ''; noteBox(); return; }
     const sr = stage.getBoundingClientRect();
     const lg = stage.querySelector('.mlg');
     const lr = lg && lg.getClientRects().length ? lg.getBoundingClientRect() : null;
@@ -114,7 +143,19 @@ export function mountBriefing(app) {
     el.style.bottom = `${bottom}px`;
     // a stage squeezed by a tall sheet has no room under the tools row: the pill steps aside rather than be cut off
     el.style.visibility = sr.height >= bottom + el.offsetHeight + 64 ? '' : 'hidden';
+    noteBox();
   }
+  // The ridge and trough plates keep out from under the pill: they are placed again once it has come to rest somewhere else.
+  let pillBox = null, pillSig = '', pillTimer = 0;
+  function noteBox() {
+    const el = pillEl(), map = document.getElementById('map');
+    const r = el && onMap() && !el.hidden && el.style.visibility !== 'hidden' && map ? el.getBoundingClientRect() : null, m = r?.width ? map.getBoundingClientRect() : null;
+    pillBox = m ? { x: r.left - m.left, y: r.top - m.top, w: r.width, h: r.height } : null;
+    const sig = pillBox ? Object.values(pillBox).map(Math.round).join() : '';
+    if (sig === pillSig) return;
+    pillSig = sig; clearTimeout(pillTimer); pillTimer = setTimeout(keepOutChanged, 120);
+  }
+  const unKeep = addKeepOut(() => (pillBox ? [pillBox] : []));
   // The legend moves without changing size when the sheet or the timeline changes, so a trigger starts a short burst of frames that
   // re-place the pill until the layout has settled (the sheet's own transition is 380 ms).
   let placeRaf = 0, burst = 0;
@@ -126,11 +167,15 @@ export function mountBriefing(app) {
   };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSoon) : null;
   for (const e of [stage, stage.querySelector('.mlg'), document.getElementById('home'), document.getElementById('timeline')]) if (e) ro?.observe(e);
-  const unPlace = store.subscribe((_s, patch) => { if (patch && ('expanded' in patch || 'sheet' in patch || 'view' in patch || 'lens' in patch)) placeSoon(); });
+  const unPlace = store.subscribe((_s, patch) => { if (patch && ('expanded' in patch || 'sheet' in patch || 'focus' in patch || 'view' in patch || 'lens' in patch)) placeSoon(); });
   // The briefing is of the focused place: a new focus (a card, a dot, a search, a trip) builds the script again for it, and none (or home) for home.
-  let focusSig = focusKey(store.get().focus);
-  const unFocus = store.subscribe((s2, patch) => { if (patch && 'focus' in patch) { const k = focusKey(s2.focus); if (k !== focusSig) { focusSig = k; rebuildSoon(); } } });
+  // Two people can share a city, and then the focus reads the same: the home UI's own key of the focused card tells them apart.
+  const focusNow = (f = store.get().focus) => `${focusKey(f)}|${window.__wse?.ui?.home?.focusKey?.() || ''}`;
+  let focusSig = focusNow();
+  const unFocus = store.subscribe((s2, patch) => { if (patch && 'focus' in patch) { const k = focusNow(s2.focus); if (k !== focusSig) { focusSig = k; rebuildSoon(); } } });
   addEventListener('resize', placeSoon);
+  const panel = document.getElementById('home-body');
+  panel?.addEventListener('scroll', placeSoon, { passive: true });
   placeSoon();
   async function rebuild() {
     const mine = ++building;
@@ -141,8 +186,9 @@ export function mountBriefing(app) {
       // the digest of an earlier run, when the browser holds one: live data only, never a friend's link
       next.previous = next.live && !next.friendPlace && next.manifest?.run ? memoryOf()?.previous(next.manifest.run) ?? null : null;
       input = next; script = buildScript(next);
-    } catch (e) { console.warn('briefing: could not build the script', e?.stack || e); if (!script) return false; }
+    } catch (e) { console.warn('briefing: could not build the script', e?.stack || e); if (!script) { paintPill(); if (!opening && !destroyed && retries-- > 0) { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { if (!st && !opening) rebuild(); }, 3000); } return false; } }
     paintPill();
+    offerFromLink();
     return true;
   }
   const rebuildSoon = () => { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { if (!st && !opening) rebuild(); }, 300); };
@@ -172,6 +218,7 @@ export function mountBriefing(app) {
   }
 
   function start() {
+    played = true; startCard?.destroy(); // the briefing takes the place of the card that offers it, whichever way it was opened
     hold?.stop(); // a pan and zoom still held from the last Close gives way to the new briefing
     const sc = script, inp = input;
     const rate = Number(api.testRate) > 0 ? Number(api.testRate) : 1;
@@ -202,7 +249,7 @@ export function mountBriefing(app) {
     const taps = document.createElement('div'); taps.id = 'brief-taps'; taps.setAttribute('aria-hidden', 'true');
     stage.insertBefore(taps, cardEl); s.taps = taps;
     wireTaps(s);
-    const onResize = () => { fixHeight(s); layoutVars(s); };
+    const onResize = () => { measureAll(s); layoutVars(s); };
     addEventListener('resize', onResize); s.offs.push(() => removeEventListener('resize', onResize));
     const onKey = (e) => handleKey(e, s);
     window.addEventListener('keydown', onKey, true); s.offs.push(() => window.removeEventListener('keydown', onKey, true));
@@ -218,8 +265,8 @@ export function mountBriefing(app) {
     s.offs.push(player.on('exit', ({ stay }) => teardown(s, stay)));
     paintPill();
     player.start(); // expanded now: the card, the timeline and the legend sit where they will stay, so they can be measured
-    // one height for every beat: the card never jumps, and the chart's fitted frame never moves between beats
-    fixHeight(s);
+    // the map keeps the room the tallest card needs, so the chart's fitted frame never moves between beats
+    measureAll(s);
     layoutVars(s);
   }
 
@@ -229,37 +276,46 @@ export function mountBriefing(app) {
     try { memoryOf()?.save(s.sc.run, digestOf(s.inp), s.sc.dataLabel); } catch { /* storage may be blocked */ }
   }
 
-  /** Lay every beat out once, hidden, and give the card the tallest one's height. */
-  function fixHeight(s) {
+  /** Is the map's own chip on screen, whole (fullscreen.js: phone layouts, data that is not live)? Then the phone card leaves the label to it. */
+  const chipShown = () => { const c = document.getElementById('expanded-sample'); return !!c && !c.hidden && c.getClientRects().length > 0 && c.scrollWidth <= c.clientWidth + 1; };
+  /** On a landscape phone the card stands at the right of the map and may be as tall as what the timeline leaves. */
+  const roomFor = () => (isLandscapePhone() ? stage.clientHeight - tlHeight() - 16 : Infinity);
+  const tlHeight = () => document.getElementById('timeline')?.getBoundingClientRect().height || 0;
+
+  /** Lay every beat out once, hidden: the tallest card this script can show is the room the map keeps for all of them. */
+  function measureAll(s) {
     const el = document.getElementById('brief-card'); if (!el) return;
     const keep = { b: s.player.beat(), i: s.player.index() };
-    const live = el.querySelector('.brief-live'), liveAttr = live?.getAttribute('aria-live');
+    const live = el.querySelector('.brief-live'), liveAttr = live?.getAttribute('aria-live'), said = live?.textContent;
     live?.removeAttribute('aria-live'); // laying every beat out must not read every beat aloud
-    el.style.visibility = 'hidden'; el.style.minHeight = '';
+    el.style.visibility = 'hidden';
+    s.card.setChip(chipShown());
     let max = 0;
     s.sc.beats.forEach((b, i) => {
       s.card.show(b, s.sc, i); drawStrip(s, b, true); s.card.setDate(b.chapter === 'title' || b.chapter === 'end' ? '' : 'Thu 19 Nov, 12:00 pm');
-      max = Math.max(max, el.getBoundingClientRect().height);
+      max = Math.max(max, s.card.settle({ room: roomFor() }).to);
     });
-    el.style.minHeight = `${Math.ceil(max)}px`;
+    s.tallest = Math.ceil(max);
     el.style.visibility = '';
-    if (keep.b) { s.card.show(keep.b, s.sc, keep.i); drawStrip(s, keep.b, true); timeChanged(s); s.card.setState(s.player.state()); }
-    if (live && liveAttr) live.setAttribute('aria-live', liveAttr);
+    if (keep.b) { s.card.show(keep.b, s.sc, keep.i); drawStrip(s, keep.b, true); timeChanged(s); s.card.setState(s.player.state()); if (keep.b.zoneCaptions) { s.zone = null; zoneCaption(s, store.get().t); } s.card.settle({ room: roomFor() }); }
+    if (live && liveAttr) { live.textContent = said; live.setAttribute('aria-live', liveAttr); }
   }
 
-  /** The room the card and the timeline take: the stage's bottom dock, the legend's lift, the renderer's bottom padding. */
+  /** Where the card stands and the room the map keeps clear: the timeline, the tallest card of this script and the legend that rides on it. */
   function layoutVars(s) {
-    const el = document.getElementById('brief-card'); if (!el) return;
-    const tl = document.getElementById('timeline')?.getBoundingClientRect().height || 0;
-    const h = el.getBoundingClientRect().height;
-    const phone = isPhone();
-    appEl.style.setProperty('--brief-dock', `${Math.round(tl + 12)}px`);
-    appEl.style.setProperty('--brief-dock-wide', `${Math.round(tl + 16)}px`); // 700 px and up: the card stands on the timeline
+    const tl = tlHeight(), phone = isPhone(), land = isLandscapePhone();
+    appEl.style.setProperty('--brief-dock', `${Math.round(tl)}px`);        // the phone: flush on the timeline
+    appEl.style.setProperty('--brief-dock-wide', `${Math.round(tl + 12)}px`); // 700 px and up: the card stands on the legend's baseline
     appEl.style.setProperty('--brief-tl', `${Math.round(tl)}px`);
-    appEl.style.setProperty('--brief-card-h', `${Math.round(h)}px`);
-    mine = { top: phone ? 56 : 12, bottom: Math.round(h + tl) };
+    cardHeight(s);
+    const docked = matchMedia('(max-width: 699px)').matches;
+    const legend = phone ? LEGEND_ROW : 0; // from 900 px the legend stands beside the card
+    mine = land ? { top: 56, right: (document.getElementById('brief-card')?.offsetWidth || 0) + 24, bottom: Math.round(tl) }
+      : { top: phone ? 56 : 12, bottom: Math.round(tl + (docked ? 0 : 12) + s.tallest + legend) };
     renderer.setPadding?.(mine);
   }
+  const LEGEND_ROW = 46; // the one-row legend (38 px at most) and the 8 px under it
+  const cardHeight = (s) => appEl.style.setProperty('--brief-card-h', `${s.card.height()}px`);
   // The layout calls setPadding again a few frames after the briefing opens (it measures the hidden sheet): while the briefing is open
   // the chart keeps the room the card and the timeline leave, whoever asks.
   let mine = null, origPad = null;
@@ -321,12 +377,12 @@ export function mountBriefing(app) {
     const active = days.findIndex((d) => d.date === today);
     if (!force && active === s.drawnDay) return;
     s.drawnDay = active;
-    const el = document.getElementById('brief-card');
-    const cs = el ? getComputedStyle(el) : null;
-    const width = Math.max(200, Math.floor((el?.clientWidth || 340) - (cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 28)));
+    const width = s.card.stripWidth(); // drawn at the width it is shown at, so its words are never scaled down
     const first7 = days.slice(0, 7);
+    // the strip is one picture to a screen reader: each day by its date, its rain words and whether there is a signal
+    const label = (c) => [dateLabel(c.date), c.wetPhrase, c.signal === 'none' ? 'no clear signal yet' : ''].filter(Boolean).join(', ');
     let svg;
-    try { svg = app.story.stripSVG(first7, days.series, { compact: true, range: 7, phone: isPhone(), width, activeDay: active >= 0 && active < 7 ? active : undefined, ground: store.get().theme === 'light' ? 'paper' : 'night', colors: store.get().colors, hasMean: !!s.inp?.hasMean }); } catch { svg = null; }
+    try { svg = app.story.stripSVG(first7, days.series, { label, compact: true, range: 7, phone: isPhone(), width, activeDay: active >= 0 && active < 7 ? active : undefined, ground: store.get().theme === 'light' ? 'paper' : 'night', colors: store.get().colors, hasMean: !!s.inp?.hasMean }); } catch { svg = null; }
     if (!svg) { s.card.setStrip(''); return; }
     // on the card the strip is a picture, not controls: one image whose text alternative names the days it shows, and no
     // tap targets (a rect with no role may not carry an aria-label: axe aria-prohibited-attr)
@@ -337,7 +393,7 @@ export function mountBriefing(app) {
       r.style.pointerEvents = 'none'; r.style.cursor = 'default';
     }
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', names.length ? `Forecast strip: ${names.join(', ')}` : 'Forecast strip for the coming days');
+    svg.setAttribute('aria-label', names.length ? `Forecast strip: ${names.join('; ')}` : 'Forecast strip for the coming days');
     s.card.setStrip(svg.outerHTML);
   }
   function timeChanged(s) {
@@ -360,6 +416,10 @@ export function mountBriefing(app) {
     s.drawnDay = undefined; drawStrip(s, beat, true);
     timeChanged(s);
     if (beat.zoneCaptions) zoneCaption(s, beat.t0);
+    const { from, to } = s.card.settle({ move: s.tallest > 0, room: roomFor() });
+    cardHeight(s);
+    // the legend rides on the card's top edge where it stands above the card
+    if (s.tallest && from !== to && isPhone() && !isLandscapePhone()) s.card.ride(stage.querySelector('.mlg'), to - from);
   }
 
   // ---------- owning the chart ----------
@@ -411,7 +471,8 @@ export function mountBriefing(app) {
     if (s.closed) return; s.closed = true;
     for (const off of s.offs.splice(0)) { try { off(); } catch { /* already gone */ } }
     st = null;
-    const pe = pillEl(); if (pe) pe.hidden = readoutPinned(); // the card hands focus back to a visible pill
+    placePill();
+    const pe = pillEl(); if (pe) pe.hidden = onMap() && readoutPinned(); // the card hands focus back to a visible pill
     s.card.destroy();
     s.taps.remove();
     appEl.removeAttribute('data-brief');
@@ -427,20 +488,26 @@ export function mountBriefing(app) {
   Object.assign(api, {
     open, close, isOpen: () => !!st, script: () => (st ? st.sc : script), player: () => (st ? st.player : null),
     refresh: rebuild, startCard: () => !!startCard?.isOpen(),
-    destroy() { destroyed = true; startCard?.destroy(); if (st) close(); hold?.stop(); mo.disconnect(); rmo.disconnect(); ro?.disconnect(); unPlace?.(); unFocus?.(); removeEventListener('resize', placeSoon); clearTimeout(rebuildTimer); pill.destroy(); },
+    destroy() { destroyed = true; startCard?.destroy(); if (st) close(); hold?.stop(); mo.disconnect(); rmo.disconnect(); ro?.disconnect(); unPlace?.(); unFocus?.(); clearTimeout(pillTimer); unKeep(); removeEventListener('resize', placeSoon); panel?.removeEventListener('scroll', placeSoon); clearTimeout(rebuildTimer); pill.destroy(); },
   });
   // ---------- the start card of a 'brief' link ----------
-  let startCard = null;
-  function offerFromLink() {
-    if (!openedBrief() || !script || destroyed) return;
+  /** Its title and its sample label, from the script as it stands. */
+  function startWords() {
     const place = input?.friendPlace?.city || input?.friendPlace?.name || (input?.only ? String(store.get().focus?.label || input.only.city || '').split(',')[0].trim() : '')
       || input?.home?.city || 'this place';
     const secs = Math.max(5, Math.round((script.totalMs || 30000) / 5000) * 5);
+    return { title: `${place} · a ${secs}-second briefing`, sample: script.label || '' };
+  }
+  /** After every build: shows the card once, on the first script there is, and keeps its words true to the script until it is answered. */
+  function offerFromLink() {
+    if (startCard) { if (startCard.isOpen()) startCard.set(startWords()); return; }
+    if (!openedBrief() || !script || destroyed || played || opening || st) return;
     startCard = mountStartCard(stage, {
-      title: `${place} · a ${secs}-second briefing`, sample: input?.live ? '' : input?.dataLabel || '',
+      ...startWords(),
       onPlay: () => { open(); }, // under reduced motion the player opens each beat at its end, paused
     });
-    stage.querySelector('#brief-start [data-act="play"]')?.focus({ preventScroll: true });
+    // a card that comes late (a retried build) never takes focus from what the person is doing
+    if (!document.activeElement || document.activeElement === document.body) stage.querySelector('#brief-start [data-act="play"]')?.focus({ preventScroll: true });
   }
-  return rebuild().then(() => { offerFromLink(); return api; });
+  return rebuild().then(() => api);
 }

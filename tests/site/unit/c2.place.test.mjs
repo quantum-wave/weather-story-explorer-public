@@ -255,9 +255,9 @@ test('H4 with z500sd and lens c the beat before end is the confidence chapter ov
 
 test('H6 and the data label: every beat of a recorded place briefing carries the label; on live data only the title names the run', () => {
   const rec = B.buildScript(inject({ live: false, z: TROUGH }));
-  for (const b of rec.beats) assert.ok(b.kicker.includes('Recorded · 17 Nov · not live'), b.id);
+  for (const b of rec.beats) assert.equal(b.label, 'Recorded · 17 Nov · not live', b.id);
   assert.equal(rec.sample, true);
-  for (const b of B.buildScript(inject({ z: TROUGH })).beats.filter((x) => x.chapter !== 'title')) assert.ok(!b.kicker.includes('ECMWF'));
+  for (const b of B.buildScript(inject({ z: TROUGH })).beats.filter((x) => x.chapter !== 'title')) assert.equal(b.label, '');
 });
 
 test('H7 every line is the briefing’s own copy or byte-equal to a phrases or confidence output; no new weather words', () => {
@@ -359,7 +359,7 @@ test('fixtures: raw and live-like place scripts are valid; a raw one labels ever
     const s = B.buildScript(g.input);
     assert.ok(s.totalMs >= 15000 && s.totalMs <= 45000, `${k} ${s.totalMs}`);
     assert.equal(s.beats.some((b) => b.chapter === 'people'), false, k);
-    if (!g.input.live) for (const b of s.beats) assert.ok(b.kicker.includes(g.input.dataLabel), `${k} ${b.id}`);
+    if (!g.input.live) for (const b of s.beats) assert.equal(b.label, g.input.dataLabel, `${k} ${b.id}`);
   }
   const sure = B.buildScript(G.person.input).beats.filter((b) => b.sure);
   assert.ok(sure.every((b) => b.sure.phrase !== ''));
@@ -375,5 +375,54 @@ test('privacy: a person’s name is in the script on the beats of that person on
 test('a place briefing is marked solo; the full briefing is not', () => {
   assert.equal(B.buildScript(inject({ z: TROUGH })).solo, true);
   const full = inject({ z: TROUGH }); delete full.only;
-  assert.ok(!('solo' in B.buildScript(full)));
+  assert.ok(!('solo' in B.buildScript(full)) && !('shared' in B.buildScript(full)));
+});
+
+test('a friend link’s briefing is marked shared, not solo', async () => {
+  const g = await gather('synthetic-15d', { patch: liveLike('2026-11-17T00:00Z'), friend: true, focus: { lat: 48.86, lon: 2.35, label: 'Paris', kind: 'place', placeRef: 'c1' } });
+  const s = B.buildScript(g.input);
+  assert.equal(s.shared, true); assert.ok(!('solo' in s));
+});
+
+test('focusPlace: with no focus key the trip not yet over is picked by the viewer’s own date, not the UTC one', async () => {
+  const g = await gather('synthetic-15d', { patch: liveLike('2026-11-17T00:00Z'), focus: null, people: false, trip: null });
+  for (const q of ['Trip to Denver Nov 18 to Nov 19', 'Trip to Denver Nov 25 to Nov 28']) await g.pins.quickAdd(q);
+  const [a, b] = g.pins.trips().slice().sort((x, y) => (x.start < y.start ? -1 : 1));
+  const tz = process.env.TZ;
+  try {
+    process.env.TZ = 'America/Los_Angeles';
+    store.set({ focus: g.pins.focusOf(a.id) });
+    const at = (iso) => B.focusPlace({ ...g.app, now: () => Date.parse(iso) }).start;
+    assert.equal(at('2026-11-20T03:00:00Z'), a.start, '7 pm on 19 Nov in Los Angeles: the first trip still runs');
+    assert.equal(at('2026-11-20T09:00:00Z'), b.start, '1 am on 20 Nov: it is over');
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('gatherInput: the next trip’s days are the trip card’s own (home.tripDays); without the card, the same range is built', async () => {
+  const g = await gather('synthetic-15d', { patch: liveLike('2026-11-17T00:00Z'), focus: null, people: false, trip: 'Trip to Denver Nov 19 to Nov 21' });
+  const id = g.pins.trips()[0].id, own = g.input.days[`trip:${id}`], asked = [];
+  assert.ok(own.length >= 3);
+  const card = own.slice();
+  const input = await B.gatherInput({ ...g.app, home: { tripDays: async (x) => { asked.push(x); return card; }, pinDays: async () => null } });
+  assert.deepEqual(asked, [id]); assert.equal(input.days[`trip:${id}`], card);
+});
+
+test('H1 with no spread the level comes from lead time alone and no camera passes LEAD_ONLY_CAP; H2 a wet day past day 3 is at most medium', () => {
+  const s = B.buildScript(inject({ spread: false, z: TROUGH }));
+  for (const b of s.beats.filter((x) => x.sure)) assert.equal(b.sure.source, 'lead', b.id);
+  for (const b of camBeats(s)) assert.ok(b.camera.zoom <= K.LEAD_ONLY_CAP, `${b.id} ${b.camera.zoom}`);
+  const input = inject({ wet: [0, 0, 0, 0, 10, ...flat(0).slice(5)] });
+  input.days['pin:m'][4].confidence = 'high';
+  const later = beatOf(B.buildScript(input), 'home-later');
+  assert.ok(['medium', 'low', 'pattern-only'].includes(later.sure.level), later.sure.level);
+  assert.ok(later.camera.zoom <= K.ZOOM_CAP.medium);
+});
+
+test("a ready story is of the place's own day: London's midnight ends it while Los Angeles is still at 5 pm", async () => {
+  const { sameLocalDay } = await import('../../../site/js/story/localday.js');
+  const at = (h) => Date.UTC(2026, 10, 18, h), LONDON = -0.13, LA = -118.24;
+  assert.equal(sameLocalDay(at(9), at(23), LONDON), true);
+  assert.equal(sameLocalDay(at(23), at(25), LONDON), false, 'past the midnight in London');
+  assert.equal(sameLocalDay(at(23), at(25), LA), true, 'the same day in Los Angeles');
+  assert.equal(sameLocalDay(at(31), at(33), LA), false);
 });

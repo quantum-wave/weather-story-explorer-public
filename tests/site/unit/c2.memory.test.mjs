@@ -121,14 +121,14 @@ test('no previous digest: the script is exactly the C1 script (no since beat)', 
   assert.deepEqual(B.buildScript(input({ wet: dayRain, previous: null })), plain);
 });
 
-test('a previous digest adds one since beat after the title, with the kicker, lines, stamp and a null camera', () => {
+test('a previous digest adds one since beat after the title, with the kicker, the earlier run’s label, lines, stamp and a null camera', () => {
   const before = input({ wet: flat(0) });
   const now = input({ wet: dayRain, previous: prevOf(before) });
   const sc = B.buildScript(now);
   assert.deepEqual(sc.beats.slice(0, 2).map((b) => b.id), ['title', 'since']);
   assert.equal(sc.beats.filter((b) => b.chapter === 'since').length, 1);
   const b = sc.beats[1];
-  assert.equal(b.kicker, 'Since your last briefing · ECMWF run Tue 17 Nov, 12 am UTC');
+  assert.equal(b.kicker, 'Since your last briefing'); assert.equal(b.note, 'ECMWF run Tue 17 Nov, 12 am UTC', 'the earlier run is named');
   assert.equal(b.ms, 4000); assert.equal(b.camera, null); assert.equal(b.t0, b.t1); assert.equal(b.t0, now.nowH);
   assert.equal(b.view, 'nh'); assert.ok(b.sure && b.sure.level, 'today\'s stamp');
   const then = B.savedReason(before.days.home), nowP = B.savedReason(now.days.home);

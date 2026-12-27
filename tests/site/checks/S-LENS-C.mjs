@@ -340,6 +340,7 @@ async function runRecorded({ page, baseUrl, assert }) {
     await sleep(2500); // the view tween, the sliced rest raster and its last compose
   };
   const seen = [];
+  let highHeld = 0, lowHeld = 0;
   for (const [where, w, h, dpr] of [['desktop 1440', 1440, 900, 1], ['phone 390', 390, 844, 2]]) {
     await page.setViewport(w, h, dpr);
     await sleep(500);
@@ -353,7 +354,19 @@ async function runRecorded({ page, baseUrl, assert }) {
       await page.eval(`(() => { window.__mk.on = false; return true; })()`);
       assert.equal(res.view, view);
       const max = view === 'nh' ? HEMI_MAX : REGIONAL_MAX;
-      assert.ok(res.marks.length >= (view === 'nh' ? 4 : 1), `${name}: the run's pressure systems are marked (${res.marks.length})`);
+      // what the frame holds, from the data: the centres well inside it (40 px), split by the high-ground rule. One the rule lets through is
+      // lettered; one over high ground never is, even when it is the only system in the frame (the phone's Regional frame at 24 h)
+      const held = await page.eval(`(async () => {
+        const S = await import('/js/lenses/surface.js'), H = await import('/js/lenses/highground.js'), w = window.__wse;
+        const dom = w.data.getManifest().domains.g1, field = w.data.fieldAt('msl', 'g1', ${t}), r = document.getElementById('map').getBoundingClientRect();
+        const inside = S.pressureCentres(field, dom, { highGround: () => false }).filter((c) => { const p = w.renderer.project([c.lon, c.lat]); return p && p[0] > 40 && p[0] < r.width - 40 && p[1] > 40 && p[1] < r.height - 40; });
+        const row = (c) => ({ kind: c.kind, lon: c.lon, lat: c.lat });
+        return { low: inside.filter((c) => !H.isHighGround(c.lon, c.lat)).map(row), high: inside.filter((c) => H.isHighGround(c.lon, c.lat)).map(row) }; })()`);
+      if (view === 'nh') assert.ok(res.marks.length >= 4, `${name}: the run's pressure systems are marked (${res.marks.length})`);
+      else assert.ok(res.marks.length >= Math.min(1, held.low.length), `${name}: the run's pressure systems are marked (${res.marks.length}, the frame holds ${JSON.stringify(held.low)})`);
+      const over = res.marks.filter((m) => held.high.some((c) => c.kind === m.kind && Math.abs(c.lon - m.lon) < 1.5 && Math.abs(c.lat - m.lat) < 1.5));
+      assert.deepEqual(over, [], `${name}: no letter over high ground`);
+      highHeld += held.high.length; lowHeld += view === 'np' ? held.low.length : 0;
       assert.ok(res.marks.length <= max, `${name}: a handful of systems, at most ${max}, not one per dimple of the grid (${res.marks.length}: ${res.marks.map((m) => m.kind + m.hpa).join(' ')})`);
       assert.deepEqual(res.marks.filter((m) => !m.text), [], `${name}: every letter is shown with its pressure`);
       const bad = offences(res);
@@ -377,6 +390,7 @@ async function runRecorded({ page, baseUrl, assert }) {
       console.log('  ' + seen[seen.length - 1]);
     }
   }
+  assert.ok(highHeld > 0 && lowHeld > 0, `premise: the recorded run puts a system over high ground in some frame (${highHeld}) and one elsewhere in a Regional frame (${lowHeld})`);
   await page.setViewport(1440, 900, 1);
   await sleep(300);
   assert.deepEqual(page.errors(), [], JSON.stringify(page.errors()));

@@ -218,3 +218,39 @@ test('store-path replay of the audit sequence (UX-3): trip 27-30 Nov never ends 
   assert.ok(!seen.includes('2026-01-30'), 'the store never held start 2026-01-30: ' + JSON.stringify(seen));
   assert.deepEqual([pins.get(r.id).start, pins.get(r.id).end], ['2026-11-27', '2026-12-02']);
 });
+
+test('overlay.boxes: a pin, a coming trip and home keep the plates off their marker and name; past the grouping threshold there are none', async () => {
+  const { pinOverlay, GROUP_COUNT_THRESHOLD } = await import('../../../site/js/pins/overlay.js');
+  const pin = (i) => ({ id: 'p' + i, name: 'Maya', city: { id: i, lat: 40, lon: -100 + i } });
+  const src = (n) => ({ all: () => Array.from({ length: n }, (_, i) => pin(i)), trips: () => [{ id: 't1', label: 'Tahoe', end: '2026-12-31', city: { lat: 39, lon: -120 } }, { id: 't0', label: 'Past', end: '2026-01-01', city: { lat: 30, lon: -90 } }], home: () => ({ name: 'San Francisco', lat: 37.8, lon: -122.4 }) });
+  const mv = { ox: 200, W: 400, H: 400, project([lon, lat]) { return [lon + this.ox, 100 - lat]; } }; // a view's project needs its view
+  const b = pinOverlay({}, { pins: src(1), today: () => '2026-12-20' }).boxes(mv, {});
+  assert.equal(b.length, 3, 'the pin, the coming trip and home; the past trip has no marker');
+  const [x, y] = mv.project([-100, 40]);
+  assert.ok(b[0].x < x - 6 && b[0].y < y - 6 && b[0].x + b[0].w >= x + 10 + 'Maya'.length * 7 && b[0].y + b[0].h > y + 6, JSON.stringify(b[0]));
+  assert.equal(pinOverlay({}, { pins: src(1), labels: 'export', today: () => '2026-12-20' }).boxes(mv, {})[0].w, b[0].h, 'no name drawn, no room for one');
+  assert.equal(pinOverlay({}, { pins: src(GROUP_COUNT_THRESHOLD + 1), today: () => '2026-12-20' }).boxes(mv, {}).length, 0);
+  assert.equal(pinOverlay({}, { pins: src(GROUP_COUNT_THRESHOLD + 1), today: () => '2026-12-20' }).boxes({ ...mv, W: 110 }, {}).length, 12 + 4 + 2 - 1, 'pins off the screen do not count toward the threshold');
+});
+
+test('overlay: a pin name keeps out of the boxes it is given (the date stamp, the sample label) and is not drawn when no side is clear; its dot stays', async () => {
+  const { pinOverlay } = await import('../../../site/js/pins/overlay.js');
+  const src = { all: () => [{ id: 'p1', name: 'Maya', city: { id: 1, lat: 0, lon: 0 } }], trips: () => [], home: () => null };
+  const run = (keepOut) => { const texts = []; let arcs = 0;
+    const ctx = new Proxy({ canvas: { clientWidth: 400, clientHeight: 400 }, measureText: (t) => ({ width: String(t).length * 7 }), fillText: (t, x, y) => texts.push([t, x, y]), arc: () => { arcs++; } }, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+    pinOverlay({}, { pins: src, keepOut, today: () => '2026-12-20' })(ctx, () => [200, 200], { width: 400, height: 400, ground: 'paper' }); return { texts, arcs }; };
+  const free = run(undefined); assert.equal(free.texts[0][0], 'Maya'); assert.ok(free.texts[0][1] > 200, 'its usual side is the right');
+  const moved = run(() => [{ x: 205, y: 190, w: 60, h: 20 }]); assert.ok(moved.texts[0][1] < 200, 'the right taken, it stands on the left');
+  const none = run(() => [{ x: 100, y: 150, w: 200, h: 100 }]); assert.equal(none.texts.length, 0); assert.ok(none.arcs > 0, 'the marker is still there');
+});
+
+test('overlay: a pin name keeps out of the boxes it is given (the date stamp, the sample label) and is not drawn when no side is clear; its dot stays', async () => {
+  const { pinOverlay } = await import('../../../site/js/pins/overlay.js');
+  const src = { all: () => [{ id: 'p1', name: 'Maya', city: { id: 1, lat: 0, lon: 0 } }], trips: () => [], home: () => null };
+  const run = (keepOut) => { const texts = []; let arcs = 0;
+    const ctx = new Proxy({ canvas: { clientWidth: 400, clientHeight: 400 }, measureText: (t) => ({ width: String(t).length * 7 }), fillText: (t, x, y) => texts.push([t, x, y]), arc: () => { arcs++; } }, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+    pinOverlay({}, { pins: src, keepOut, today: () => '2026-12-20' })(ctx, () => [200, 200], { width: 400, height: 400, ground: 'paper' }); return { texts, arcs }; };
+  const free = run(undefined); assert.equal(free.texts[0][0], 'Maya'); assert.ok(free.texts[0][1] > 200, 'its usual side is the right');
+  const moved = run(() => [{ x: 205, y: 190, w: 60, h: 20 }]); assert.ok(moved.texts[0][1] < 200, 'the right taken, it stands on the left');
+  const none = run(() => [{ x: 100, y: 150, w: 200, h: 100 }]); assert.equal(none.texts.length, 0); assert.ok(none.arcs > 0, 'the marker is still there');
+});

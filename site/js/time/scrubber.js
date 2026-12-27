@@ -33,6 +33,7 @@ const PAUSE = 'M7 5h3.6v14H7zM13.4 5H17v14h-3.4z';
 const PREV = 'M15.5 5.5 8 12l7.5 6.5z';
 const NEXT = 'M8.5 5.5 16 12l-7.5 6.5z';
 const RANGES = [7, 10, 15];
+const LABEL_PITCH = 56; // px per ruler label: the widest label (44 px) plus 4 px of slack and a wider font
 
 const mounted = new WeakMap(); // root -> unmount
 
@@ -117,12 +118,12 @@ export function mountScrubber(root) {
   const vtOf = () => { try { data.validTime(0); return (h) => data.validTime(h); } catch { return (h) => new Date(Date.UTC(2026, 0, 1) + h * 3600e3); } };
   const nowHours = () => { const s = store.get(); if (s.sample) return null; try { const h = (Date.now() - data.validTime(0).getTime()) / 3600e3; return h >= lo && h <= hi ? h : null; } catch { return null; } };
   const groundOf = () => { const s = store.get(); return s.ground || (s.theme === 'light' ? 'paper' : 'night'); };
-  // The run, from the one formatter; a multi-case sample also names its case (a sample is never mistaken for a forecast).
+  // The run, from the one formatter; a multi-case sample names its case instead of the whole dataset, so the line fits (a sample is never mistaken for a forecast).
   const runText = () => {
     try {
       const m = data.getManifest(), s = store.get();
       const label = s.sample ? m?.cases?.[data.activeCase?.()]?.label : '';
-      return runLabel(m) + (label ? ` · sample: ${label}` : '');
+      return label ? `Sample: ${label} · not live` : runLabel(m);
     } catch { return ''; }
   };
 
@@ -186,7 +187,8 @@ export function mountScrubber(root) {
     const bands = dayBands(vt, lo, hi);
     const pxPerH = width / (hi - lo);
     const pxPerDay = pxPerH * 24;
-    const every = Math.max(1, Math.ceil(44 / Math.max(1, pxPerDay)));
+    // a label such as "Mon 23" is up to about 44 px wide: one label per LABEL_PITCH px leaves 4 px or more between two, with room for a wider font
+    const every = Math.max(1, Math.ceil(LABEL_PITCH / Math.max(1, pxPerDay)));
     const nowH = nowHours();
     // thin first, then drop: a clipped first or last day is skipped only when it is a stub (narrower than 30 px, or 60%
     // of a day when days are narrower than that); the survivors are thinned to every second or third day, never to none
@@ -312,6 +314,9 @@ export function mountScrubber(root) {
   });
   const outside = (e) => { if (!menu.hidden && !speedWrap.contains(e.target)) closeMenu(); };
   document.addEventListener('pointerdown', outside, true);
+  // the last pointer over the timeline was a finger: its lingering :hover shows no tooltip (timeline.css)
+  const over = (e) => root.toggleAttribute('data-touch', e.pointerType === 'touch');
+  root.addEventListener('pointerover', over, true);
 
   let dragging = false, pendingX = null, raf = 0;
   const tAt = (clientX) => {
@@ -386,6 +391,7 @@ export function mountScrubber(root) {
     if (ro) ro.disconnect();
     window.removeEventListener('resize', measure);
     document.removeEventListener('pointerdown', outside, true);
+    root.removeEventListener('pointerover', over, true); root.removeAttribute('data-touch');
     clearTimeout(pending); clearTimeout(pendingPattern); loadToken++; if (raf) cancelAnimationFrame(raf);
     root.replaceChildren(); root.classList.remove('tl-root');
   };

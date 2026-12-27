@@ -1,0 +1,11 @@
+{
+ "id": "pipe-gate-1",
+ "file": "pipeline/validate.py",
+ "find": "if fid in REQUIRED and fid not in m[\"fields\"]:",
+ "replace": "if fid not in m[\"fields\"]:",
+ "checks": [
+  "py:tests/pipeline/test_gate.py"
+ ],
+ "expect": "killed",
+ "note": "W2-01 pipe gate: an OPTIONAL field missing from the build fails the whole validation again, the first live run's failure (data.yml 44482208617: requested field z500sd is missing from the build). Killed by the gate tests, which replay that run."
+}

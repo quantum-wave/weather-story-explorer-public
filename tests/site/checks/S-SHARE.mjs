@@ -213,6 +213,12 @@ export async function run({ page, baseUrl, assert }) {
       for (let i = 0; i < 60 && !document.querySelector('.share-link')?.value; i++) await wait(50); };
     const copyBtn = () => [...document.querySelectorAll('.wse-sheet-btn')].find((b) => b.textContent === 'Copy link');
     const closeIt = async () => { document.querySelector('.wse-sheet-close')?.click(); await wait(350); };
+    // 0. the link is ready before the sheet is on the page (its stylesheet is still loading): the field still gets it
+    const css = [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => /\\/sheet\\.css/.test(l.href)), href = css.href; css.remove();
+    const slow = document.createElement('link'); slow.rel = 'stylesheet'; slow.disabled = true; slow.href = href; document.head.append(slow);
+    { const { bus } = await import('./js/state.js'); bus.emit('share:open', { kind: 'link' }); await wait(400); out.heldBack = !document.querySelector('.share-link'); slow.disabled = false;
+      for (let i = 0; i < 40 && !document.querySelector('.share-link'); i++) await wait(50); await wait(200); out.early = document.querySelector('.share-link')?.value || ''; }
+    await closeIt();
     // 1. a slow clipboard: not "Copied" while the promise is pending
     let release; const writes = [];
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { writes.push(t); return new Promise((r) => { release = r; }); } }, configurable: true });
@@ -239,6 +245,8 @@ export async function run({ page, baseUrl, assert }) {
     delete navigator.clipboard;
     return out;
   })()`);
+  assert.equal(clip.heldBack, true, 'the sheet waits for its stylesheet (else the next line proves nothing)');
+  assert.match(clip.early, /^https?:/, 'a link made before the sheet is on the page still fills the field: "' + clip.early + '"');
   assert.ok(!/copied/i.test(clip.pending), 'a pending clipboard write is not "Copied": ' + clip.pending);
   assert.match(clip.resolved, /^Copied/, 'Copied once the clipboard resolved: ' + clip.resolved);
   assert.equal(clip.written, true, 'the text written is the link in the field');

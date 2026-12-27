@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-1",
+ "file": "tests/visual/lib/coverage.mjs",
+ "find": "if (s.gate !== true) problems.push",
+ "replace": "if (false) problems.push",
+ "checks": [
+  "unit:tests/visual/lib/coverage.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 completeness gate: an ungated stop no longer fails the tour, so a stop can stay gate:false for ever. Killed by the gate's own known-positive."
+}

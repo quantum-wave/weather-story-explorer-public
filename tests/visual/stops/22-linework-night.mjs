@@ -1,5 +1,5 @@
 // Tour stop 22 (Night): the Night walk of tour stop 22 (coastlines, borders and state lines over the field on the Night ground).
-// Night is the app's default theme, so no `theme` click is needed; the walk asserts the page really is dark.
+// The dark theme is the app's default and opens on the Paper chart: the walk asserts the page is dark and chooses the Night chart.
 import paper, { walk } from './22-linework.mjs';
 
 export default {

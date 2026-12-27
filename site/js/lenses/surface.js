@@ -7,6 +7,7 @@ import { PALETTES } from '../render/palette.js';
 import { VIEWS } from '../contract.js';
 import * as data from '../data/index.js';
 import { avoidRects, MAP_CONTROLS } from './jet.js';
+import { isHighGround } from './highground.js';
 
 /** msl is stored in Pa: 400 Pa is 4 hPa. 1000 and 1020 hPa are bold. */
 export const ISOBAR_STEP_PA = 400;
@@ -18,7 +19,7 @@ export const isobarLabel = (text) => String(Math.round(Number(text))).slice(-2).
 export const CENTRE_RULES = {
   minDepthPa: 400,   // a full 4 hPa isobar closes round it: the first drawn contour at least 4 hPa above the low's value (below the high's)
   minAreaKm2: 1.0e6, // the region inside that isobar covers at least this much ground (about 1000 km across, a synoptic system): smaller is a dimple, not a system
-  minLat: 15,        // nearer the equator than this a pressure centre is not a weather system (no geostrophic balance, only tides and noise)
+  minLat: 20,        // nearer the equator than this a pressure centre is not a weather system (no geostrophic balance, only tides and noise)
   minSepKm: 1500,    // two marks of one kind are at least this far apart (the more significant one stays)
 };
 const R_KM = 6371;
@@ -33,12 +34,13 @@ const kmBetween = (lon1, lat1, lon2, lat2) => {
  * region of nodes below (above) the first 4 hPa level at least `minDepthPa` above (below) the node, grown from it, must stay
  * inside the grid and short of missing data, hold no deeper node (that one is the system's centre, not this), and cover
  * `minAreaKm2`. A minimum in an open trough, on the edge of a regional grid, beside missing data, or a dimple of a larger system has
- * no such isobar and is not marked, and neither is one within `minLat` degrees of the equator. Of the centres left, two of one
+ * no such isobar and is not marked, and neither is one within `minLat` degrees of the equator, nor one over high ground (`highGround`:
+ * highground.js), where sea-level pressure is reduced over terrain rather than measured (DECISIONS.md D10). Of the centres left, two of one
  * kind closer than `minSepKm` leave only the deeper (higher). The result depends on `vals` and `dom` alone, so the marks on the
  * map are the same whatever else happens to be loaded.
  */
 export function pressureCentres(vals, dom, opts = {}) {
-  const { step = ISOBAR_STEP_PA, maxFraction = 0.6 } = opts;
+  const { step = ISOBAR_STEP_PA, maxFraction = 0.6, highGround = isHighGround } = opts;
   const { minDepthPa, minAreaKm2, minSepKm, minLat } = { ...CENTRE_RULES, ...opts };
   const { nx, ny } = dom, ring = Math.abs(dom.dlon) * (nx - 1) >= 360 - 1e-6, cols = ring ? nx - 1 : nx;
   const colOf = (i) => (ring ? ((i % cols) + cols) % cols : i);
@@ -71,7 +73,8 @@ export function pressureCentres(vals, dom, opts = {}) {
     cand.sort((a, b) => a.w - b.w);
     const kept = [];
     for (const c of cand) {
-      if (Math.abs(dom.lat0 + c.j * dom.dlat) < minLat) continue;
+      const lon = ((dom.lon0 + c.i * dom.dlon + 180) % 360 + 360) % 360 - 180, lat = dom.lat0 + c.j * dom.dlat;
+      if (Math.abs(lat) < minLat || highGround(lon, lat)) continue;
       // The region below a drawn isobar, grown from the node: clean when it stays inside the grid, short of missing data and the
       // size cap, and holds no deeper node. Clean at the first drawn level at least minDepthPa up, and then at as many of the next
       // three as it stays clean for: the outermost clean isobar measures the system's extent (a tight, deep low is still a system).
@@ -100,7 +103,6 @@ export function pressureCentres(vals, dom, opts = {}) {
       if (area === null) continue;
       for (let k = 0; k < 3; k++) { const a2 = grow(level + step); if (a2 === null) break; level += step; area = a2; }
       if (area < minAreaKm2) continue;
-      const lon = ((dom.lon0 + c.i * dom.dlon + 180) % 360 + 360) % 360 - 180, lat = dom.lat0 + c.j * dom.dlat;
       if (kept.some((k) => kmBetween(k.lon, k.lat, lon, lat) < minSepKm)) continue;
       kept.push({ kind, i: c.i, j: c.j, lon, lat, value: vals[start], depth: (level - c.w) / 100, areaKm2: Math.round(area) });
     }
@@ -260,7 +262,7 @@ export default {
     read: 'Rain gathers around lows and their fronts, where air is rising. Lines packed close together mean strong wind; far apart means light wind. Winds spiral counter-clockwise into a low and clockwise out of a high in the northern hemisphere. Labels are the last two digits: 08 is 1008 hPa, 96 is 996.',
     worth: [
       'The heavier lines are 1000 and 1020 hPa, so you can tell a deep low from an ordinary one at a glance.',
-      'A letter is drawn only where a ring of lines closes round the centre; a stretch of low pressure that runs off the map has no L. Only the main systems are lettered: a small or shallow ring, one near a deeper centre of its kind, or one near the equator has no H or L.',
+      'A letter is drawn only where a ring of lines closes round the centre; a stretch of low pressure that runs off the map has no L. Only the main systems are lettered: a small or shallow ring, one near a deeper centre of its kind, one near the equator or one over high ground (such as the Great Basin or the Antarctic plateau, where sea-level pressure is an estimate) has no H or L.',
       'Rain is shown in 6-hour totals, not an hourly rate: 10 mm in 6 hours is a steady heavy rain.',
     ],
   },

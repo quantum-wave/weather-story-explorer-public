@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-8",
+ "file": "tests/visual/lib/layout-assert.mjs",
+ "find": "&& w > -SLACK && !allowed(a, b)) {",
+ "replace": "&& w > MIN_OVERLAP && !allowed(a, b)) {",
+ "checks": [
+  "unit:tests/visual/lib/selftest.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 layout slack: two labels 0-3 px apart on one line pass assertion 1 again (Josh's 4 px ruling). Killed by the selftest's touching-labels known-positives."
+}

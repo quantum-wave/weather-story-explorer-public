@@ -1,0 +1,11 @@
+{
+  "id": "shell-9",
+  "file": "site/js/ui/layout.js",
+  "find": "export const OPEN_MIN = 150;",
+  "replace": "export const OPEN_MIN = 0;",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "A short phone rests on the whole week and leaves a sliver of map. S-SHELL's resting steps on a live run must fail."
+}

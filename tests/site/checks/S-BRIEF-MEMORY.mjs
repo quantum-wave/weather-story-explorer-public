@@ -65,8 +65,8 @@ const memory = (page) => page.eval(`localStorage.getItem(${JSON.stringify(KEY)})
 /** The reason phrase story/phrases.js gives for home, computed in the page from the story's own day classes. */
 const phraseNow = (page) => page.eval(`(async () => { const P = await import(new URL('js/story/phrases.js', document.baseURI).href);
   const s = __wse.ui.home.stories.get('home'); return P.reasonPhrase(s.days.slice()); })()`);
-const cardText = (page) => page.eval(`({ kicker: document.querySelector('#brief-card .brief-kicker').textContent, title: document.querySelector('#brief-card .brief-title').textContent,
-  lines: [...document.querySelectorAll('#brief-card .brief-line')].map((e) => e.textContent), chapter: document.getElementById('brief-card').dataset.chapter,
+const cardText = (page) => page.eval(`({ kicker: document.querySelector('#brief-card .brief-kicker').textContent, note: ((e) => (e.getClientRects().length ? e.textContent : ''))(document.querySelector('#brief-card .brief-note')), title: document.querySelector('#brief-card .brief-title').textContent,
+  lines: [...document.querySelectorAll('#brief-card .brief-line')].map((e) => e.textContent.replace(/\u00a0/g, ' ')), chapter: document.getElementById('brief-card').dataset.chapter,
   stamp: !!document.querySelector('#brief-card .brief-stamp') && !document.querySelector('#brief-card .brief-stamp').hidden })`);
 const shot = async (page, name) => { const d = process.env.WSE_SHOTS; if (d) { fs.mkdirSync(d, { recursive: true }); await page.screenshot(path.join(d, name)); } };
 
@@ -111,8 +111,8 @@ export async function run({ baseUrl, assert, dataDir }) {
       let c = await cardText(page);
       const savedReason = memA.runs[0].entries.find((e) => e.key === 'home').reason;
       const now = await phraseNow(page);
-      assert.match(c.kicker, /^Since your last briefing · /, T('kicker: ' + c.kicker));
-      assert.ok(c.kicker.includes('run'), T('the kicker carries the earlier run\'s label: ' + c.kicker));
+      assert.equal(c.kicker, 'Since your last briefing', T('kicker: ' + c.kicker));
+      assert.match(c.note, /\brun\b/, T('the card shows the earlier run\'s label: ' + c.note));
       assert.ok(JSON.stringify(c.lines) === JSON.stringify(['Same as your last briefing.']) || JSON.stringify(c.lines) === JSON.stringify([`Then: ${savedReason}`, `Now: ${now}`]),
         T('the lines are the single line or the saved and today\'s phrases: ' + JSON.stringify(c.lines)));
       assert.equal(c.stamp, true, T('the since beat carries today\'s stamp'));

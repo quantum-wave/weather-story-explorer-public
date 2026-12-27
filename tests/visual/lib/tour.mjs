@@ -12,6 +12,7 @@ import * as input from '../../site/lib/input.mjs';
 import { runLayoutAssertions, describeOffender } from './layout-assert.mjs';
 import { compareImages } from './diff.mjs';
 import { writeContactSheet } from './contact-sheet.mjs';
+import { PROBE } from './coverage.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const VISUAL_DIR = path.resolve(here, '..');
@@ -26,10 +27,14 @@ const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, '_');
 // A card's day table (story/daytable.js) scrolls sideways inside its wrapper whenever its days do not fit, on every stop
 // that shows a card: a scroller by design, not a layout fault.
 const ALWAYS_SCROLLERS = ['.strip-wrap.dt-scroll'];
+// The phone sheet's top row is one control: the handle's box lies, see-through, over the place's name and date. Only that box ('=': not the
+// words inside it): "Show more" over a long name, or the handle over the sentence, is reported (selftest.mjs proves both).
+export const ALWAYS_OVER = [['=#sheet-handle', '.lead-head .lead-names']];
 
 /** The idle gate: the app has booted, fonts are loaded, and two screenshots 120 ms apart are byte-identical. */
-export async function settle(page, { tries = 10 } = {}) {
-  await page.waitFor(`document.fonts.status === 'loaded' && (!window.__wse || window.__wse.ready === true && (window.__wse.storyReady === true || !!window.__wse.error))`, { timeout: 30000 });
+export async function settle(page, { tries = 10, story = true } = {}) {
+  // story:false is for a frame of a forecast that is held back on purpose (the loading card): the app is ready but its story never is
+  await page.waitFor(`document.fonts.status === 'loaded' && (!window.__wse || window.__wse.ready === true && (${story ? 'window.__wse.storyReady === true || !!window.__wse.error' : 'true'}))`, { timeout: 30000 });
   await page.eval('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   let prev = await page.screenshot();
   for (let i = 0; i < tries; i++) {
@@ -110,14 +115,15 @@ export async function runTour(opts = {}) {
         const page = await browser.newPage(); // its own browser context: clean storage per stop and size
         page.baseUrl = baseUrl; // a stop that names another fixture (W4-05: synthetic-15d) is served by its own server; the page may talk to that one
         const snaps = [];
-        const snap = async (name) => {
-          const { png, stable } = await settle(page);
+        const snap = async (name, o = {}) => {
+          const { png, stable } = await settle(page, { story: o.story !== false });
           const key = safe(name ? `${stop.id}--${name}` : stop.id) + `--${vpName}`;
-          const lay = await runLayoutAssertions(page, { phone: vpName === 'phone', allowOverlap: stop.allowOverlap || [], allowTarget: stop.allowTarget || [], scrollers: [...(stop.scrollers || []), ...ALWAYS_SCROLLERS] });
+          const lay = await runLayoutAssertions(page, { phone: vpName === 'phone', allowOverlap: [...ALWAYS_OVER, ...(stop.allowOverlap || [])], allowTarget: stop.allowTarget || [], scrollers: [...(stop.scrollers || []), ...ALWAYS_SCROLLERS] });
           for (const o of lay.allowedTargets || []) console.log(`  [5 target, allowed by ${stop.id}] ${describeOffender(o)}`);
           const newPath = path.join(outDir, 'new', key + '.png');
           fs.writeFileSync(newPath, png);
-          const frame = { stop: stop.id, owner: stop.owner, gate: stop.gate, mvpFails: stop.mvpFails || [], mvpReason: stop.mvpReason || '', viewport: vpName, name: name || '', key, newPath, stable, layout: lay, referenceFile: null, baseline: null, diff: null, error: null };
+          const frame = { stop: stop.id, owner: stop.owner, gate: stop.gate, mvpFails: stop.mvpFails || [], mvpReason: stop.mvpReason || '', viewport: vpName, name: name || '', key, newPath, stable, layout: lay, referenceFile: null, baseline: null, diff: null, error: null, tags: [] };
+          try { frame.tags = await page.eval(PROBE); } catch { frame.tags = []; } // what the page shows, read from the page (coverage.mjs)
           const bPath = path.join(baselineDir, key + '.png');
           if (fs.existsSync(bPath)) {
             frame.baseline = { path: bPath };
@@ -134,6 +140,9 @@ export async function runTour(opts = {}) {
           if (vp.touch) await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
           // reduced motion keeps the clock paused after the opening play, so a frame is the same on every run
           await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: stop.ground === 'paper' || stop.theme === 'light' ? 'light' : 'dark' }] });
+          // the first-visit coach is a timed hint that lands wherever the map tools are: a stop sees it only when it says `coach: true` (62-coach),
+          // so every other frame is the same on every run
+          if (!stop.coach) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { const k = 'wse.v1.prefs', p = JSON.parse(localStorage.getItem(k) || '{}'); p.coachSeen = ['drag', 'play', 'tap']; localStorage.setItem(k, JSON.stringify(p)); } catch {}` });
           await page.goto(stop.url || baseUrl + (stop.hash || ''));
           await settle(page);
           const inp = boundInput(page, vpName === 'phone');

@@ -1,8 +1,8 @@
 {
   "id": "field-2",
   "file": "site/js/render/compose.js",
-  "find": "ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = true;",
-  "replace": "ctx.globalAlpha = alpha * (1 - Math.min(0.5, Math.max(0, spreadAt(s.t)) / 200)); ctx.imageSmoothingEnabled = true;",
+  "find": "ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = !twoStage;",
+  "replace": "ctx.globalAlpha = alpha * (1 - Math.min(0.5, Math.max(0, spreadAt(s.t)) / 200)); ctx.imageSmoothingEnabled = !twoStage;",
   "checks": [
     "S-COLOR"
   ],

@@ -12,10 +12,21 @@ import { pins as defaultPins } from './index.js';
 import { pinOverlay } from './overlay.js';
 import { attachMapHold } from './maphold.js';
 import { mountQuickAdd } from './quickadd-ui.js';
+import * as annotate from '../render/annotate.js';
 import { mountPinsPanel } from './panel.js';
 import { openEditSheet } from './edit.js';
 import { openAddSheet } from './addsheet.js';
 import { ensureStyles } from './dom.js';
+
+/** The boxes of the date stamp and the sample label in map px, read at most five times a second (they change words, they do not travel): no pin's name goes under them. */
+const wordBoxes = (canvas) => { let at = -1e9, boxes = []; return () => {
+  if (performance.now() - at < 200 || !canvas) return boxes;
+  at = performance.now(); boxes = [];
+  const c = canvas.getBoundingClientRect();
+  for (const el of document.querySelectorAll('.map-stamp:not([data-yield]) > *, .wse-sample-chip:not([hidden])')) {
+    const r = el.getBoundingClientRect(); if (r.width && r.height) boxes.push({ x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height });
+  }
+  return boxes; }; };
 
 const MOUNTED = Symbol.for('wse.pins.mounted');
 
@@ -28,9 +39,10 @@ export function mountPins({ canvas = null, renderer = null, quickAddEl = null, p
   const onAdd = (o = {}) => openAddSheet({ pins, onEdit, ...o });
   let overlay = null;
   if (renderer && !mapDone) {
-    overlay = pinOverlay(renderer, { pins });
+    overlay = pinOverlay(renderer, { pins, keepOut: wordBoxes(canvas) });
     renderer.addOverlay(overlay);
-    undo.push(bus.on('pins:changed', () => renderer.draw?.()));
+    undo.push(annotate.addKeepOut(overlay.boxes));
+    undo.push(bus.on('pins:changed', () => { annotate.keepOutChanged(); renderer.draw?.(); }));
     if (canvas) { undo.push(attachMapHold(canvas, { renderer, overlay, pins, onEdit })); canvas[MOUNTED] = true; undo.push(() => { canvas[MOUNTED] = false; }); }
   }
   const qa = quickAddEl ? mountQuickAdd(quickAddEl, { pins, onEdit, openAdd: onAdd }) : null;

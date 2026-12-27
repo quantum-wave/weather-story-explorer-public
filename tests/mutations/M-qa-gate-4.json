@@ -1,0 +1,11 @@
+{
+  "id": "qa-gate-4",
+  "file": "tests/visual/lib/coverage.mjs",
+  "find": "wk.querySelector('.end-cell'); // the note under",
+  "replace": "wk.querySelector('.end-cell, .strip-end'); // the note under",
+  "checks": [
+    "unit:tests/visual/lib/probe.test.mjs"
+  ],
+  "expect": "killed",
+  "note": "The phone strip's 'more days' expand control (.strip-end) counts as the end cell. Killed by the probe's strip-end known-positive."
+}

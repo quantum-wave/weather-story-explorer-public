@@ -9,13 +9,17 @@
  * @typedef {{key:string, kind:'home'|'trip'|'person'|'place'|'shared', name:string, city:string, lat:number, lon:number}} BriefPlace
  * @typedef {{id:string, chapter:'title'|'since'|'picture'|'home'|'trip'|'people'|'sure'|'end',
  *   hook?:'hold'|'rewind'|'forward',
- *   kicker:string, title:string, lines:string[],             // at most 2 lines, each at most 110 characters
+ *   kicker:string, title:string, lines:string[],             // the chapter's name; at most 2 lines, each at most 110 characters
+ *   label:string,                                             // what the screen says about its data: not live, or how old (the title beat: else the run); '' on a fresh live run
+ *   note?:string,                                             // the since beat: the earlier run's own label
  *   view:'np'|'nh'|'gl', lens:'z'|'s'|'c',
  *   camera:{lat:number, lon:number, zoom:number}|null,        // null = the view's own framing
  *   t0:number, t1:number, ms:number,                          // forecast hours played over ms; t1 < t0 plays backwards; t0 === t1 holds a frame
  *   place:BriefPlace|null, sure:Sure|null, strip:boolean,
  *   zoneCaptions?:{from:number, caption:string}[]}} Beat      // the sure chapter: the caption changes by forecast hour
- * @typedef {{run:string, sample:boolean, dataLabel:string, beats:Beat[], totalMs:number, morePeople:number}} Script
+ * @typedef {{run:string, sample:boolean, dataLabel:string, label:string, beats:Beat[], totalMs:number, morePeople:number,
+ *   solo?:true, shared?:true}} Script   // solo: a briefing of one place other than home; shared: of a friend's link. Neither marks
+ *   the run as seen (BRIEF_KEY): only the full briefing does.
  */
 
 /** H1: the most a beat's camera may zoom, by the beat's weakest confidence. */
@@ -27,6 +31,7 @@ export const DETAIL_END_H = 168;
 /** People: a place is briefed only when its notability score is at least this. */
 export const NOTABLE_FLOOR = 1;
 export const MAX_PEOPLE = 3;
+/** The seen record, {run, finishedAt, plays}: written when a full briefing plays to its end, never by a `solo` or `shared` one. */
 export const BRIEF_KEY = 'wse.v1.brief';
 
 /** Card limits every beat meets. */

@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-5",
+ "file": "tests/visual/run.mjs",
+ "find": "if (plan.full) {",
+ "replace": "if (false) {",
+ "checks": [
+  "unit:tests/visual/lib/run-gate.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 wiring: run.mjs no longer applies the completeness gate, so a removed stop, an ungated stop or an uncovered state passes the tour. Killed by running run.mjs on a tiny stops folder."
+}

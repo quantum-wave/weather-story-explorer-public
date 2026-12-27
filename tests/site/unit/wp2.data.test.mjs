@@ -109,6 +109,9 @@ test('data: no blending across a gap longer than 12 h (a partial run must not sh
     const src = path.join(fixtures, 'sample-min');
     for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(dir, f));
     const mp = path.join(dir, 'manifest.json'), man = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    const { data: whole, m } = await open('sample-min');
+    await whole.ensureAll('z500a', 'np05');
+    const k0 = 60 * m.domains.np05.nx + 100, want24 = whole.fieldAt('z500a', 'np05', 24)[k0]; // the same step in the run without the gap
     man.fields.z500a.steps = [0, 12, 24, 168]; // the last step is 144 h after the one before it
     fs.writeFileSync(mp, JSON.stringify(man));
     const data = await load('data/index.js');
@@ -118,6 +121,11 @@ test('data: no blending across a gap longer than 12 h (a partial run must not sh
     assert.ok(data.fieldAt('z500a', 'np05', 18), 'inside a 12 h interval still blends');
     assert.ok(data.fieldAt('z500a', 'np05', 168), 'the step itself is real data');
     assert.equal(data.fieldAt('z500a', 'np05', 100) === null, true, 'inside the 144 h gap there is no frame');
+    // the step just before the gap is a real frame of its own, on the chart and at a point; a moment past it is in the gap
+    const at24 = data.fieldAt('z500a', 'np05', 24);
+    assert.ok(at24 && at24.some((v) => v === v), 'the step before the gap is real data');
+    assert.ok(Math.abs(Float32Array.from(at24)[k0] - want24) < 1e-3, 'and it is that step\'s own frame');
+    assert.equal(data.fieldAt('z500a', 'np05', 24.5), null, 'just past it there is no frame');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

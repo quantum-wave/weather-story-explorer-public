@@ -13,7 +13,7 @@ export const HINTS = Object.freeze([
 ]);
 const KEY = 'coachSeen';
 const TOOLS = ['#map-tools .seg', '#map-tools .tools-end', '#map-tools button', '#view-switch', '#btn-layers', '#btn-expand'];
-const AVOID = ['#map-legend', '#timeline', ...TOOLS, '#toasts', '#map-status'];
+const AVOID = ['#map-legend', '#timeline', ...TOOLS, '#toasts', '#map-status', '#brief-pill', '#brief-start'];
 
 const seen = () => { const v = prefs.get(KEY, []); return Array.isArray(v) ? v : []; };
 
@@ -24,7 +24,9 @@ export function mountCoach(app) {
   let el = null, cur = null, cleanup = [], timer = 0, started = false, gen = 0;
 
   const rectIn = (e) => { const r = e.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; };
-  const hit = (a, b, m = 6) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
+  // the hint keeps this many px clear of every control, the legend and the timeline (the layout checks need 4; wider Linux fonts move edges)
+  const SLACK = 6;
+  const hit = (a, b, m = SLACK) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
 
   function place(hint, node) {
     const s = stage.getBoundingClientRect(), w = node.offsetWidth, hh = node.offsetHeight, pad = 8;
@@ -33,6 +35,8 @@ export function mountCoach(app) {
     const anchor = document.querySelector(hint.anchor), ar = anchor && rectIn(anchor);
     // below the lowest map tool actually drawn (the #map-tools box itself can be zero-sized around its positioned children)
     const toolRects = TOOLS.flatMap((q) => [...document.querySelectorAll(q)]).map(rectIn).filter((r) => r.w > 0 && r.h > 0);
+    // no tools drawn yet (not laid out, or hidden): there is nothing to place the hint clear of, so no spot is a clear one
+    if (!toolRects.length || !(rectIn(document.querySelector('#view-switch') || stage).h > 0)) return false;
     const top = Math.max(pad, ...toolRects.map((r) => r.y + r.h + 12));
     const bottom = s.height - pad;
     const cands = [];
@@ -49,6 +53,7 @@ export function mountCoach(app) {
     const pick = cands.find(ok);
     if (!pick) return false;
     node.style.transform = `translate(${Math.round(pick[0])}px, ${Math.round(pick[1])}px)`;
+    node.dataset.placed = ''; // until now the hint is invisible (guide.css), so it is never drawn at its CSS origin
     return true;
   }
 
@@ -92,6 +97,15 @@ export function mountCoach(app) {
     if (hint.key) { const k = (e) => { if (hint.key.includes(e.key)) done(); }; anchor.addEventListener('keydown', k); cleanup.push(() => anchor.removeEventListener('keydown', k)); }
     const re = () => { if (el && cur === hint && !place(hint, el)) park(); };
     addEventListener('resize', re); cleanup.push(() => removeEventListener('resize', re));
+    // a hint never stays over a control that moved under it: every layout change and every frame re-checks the spot before it paints
+    const lay = () => { if (gen === my && el && !place(hint, el)) park(); };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(lay) : null;
+    if (ro) { [stage, ...AVOID.flatMap((q) => [...document.querySelectorAll(q)])].forEach((n) => ro.observe(n)); cleanup.push(() => ro.disconnect()); }
+    const tools = document.getElementById('map-tools');
+    const mt = tools ? new MutationObserver(lay) : null;
+    if (mt) { mt.observe(tools, { childList: true, subtree: true, attributes: true }); cleanup.push(() => mt.disconnect()); }
+    let raf = requestAnimationFrame(function frame() { lay(); if (gen === my && el) raf = requestAnimationFrame(frame); });
+    cleanup.push(() => cancelAnimationFrame(raf));
     // a hint never covers what opened after it: a sheet or a pinned reading puts it away until they close
     const park = () => { for (const f of cleanup) f(); cleanup = []; el?.remove(); el = null; cur = null; document.querySelectorAll('.coach-target').forEach((n) => n.classList.remove('coach-target')); timer = setTimeout(next, 1500); };
     const check = () => { if (gen !== my) return; if (busy() || (el && !place(hint, el))) park(); };

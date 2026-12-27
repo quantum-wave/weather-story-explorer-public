@@ -12,7 +12,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 export const EXPECTS = ['killed', 'known-survivor'];
-export const COPY_DIRS = ['site', 'tests'];
+export const COPY_DIRS = ['site', 'tests', 'pipeline', 'tools', '.github']; // pipeline and tools: the Python mutants (py: checks) live there
+export const COPY_FILES = ['pytest.ini', 'requirements.txt', 'requirements-dev.txt'];
 
 /** Read and validate every M-*.json in dir. Returns { mutants, problems }. */
 export function loadMutants(dir, only) {
@@ -23,7 +24,7 @@ export function loadMutants(dir, only) {
     try { m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { problems.push(`${f}: not valid JSON (${e.message})`); continue; }
     const bad = [];
     for (const k of ['id', 'file', 'find', 'replace']) if (typeof m[k] !== 'string' || (k !== 'replace' && !m[k])) bad.push(`"${k}" must be a${k === 'replace' ? '' : ' non-empty'} string`);
-    if (!Array.isArray(m.checks) || !m.checks.length || m.checks.some((c) => typeof c !== 'string')) bad.push('"checks" must be a non-empty array of "S-…" or "unit:<file>"');
+    if (!Array.isArray(m.checks) || !m.checks.length || m.checks.some((c) => typeof c !== 'string')) bad.push('"checks" must be a non-empty array of "S-…", "unit:<file>" or "py:<pytest file>"');
     if (!EXPECTS.includes(m.expect)) bad.push(`"expect" must be one of ${EXPECTS.join(', ')}`);
     if (m.expect === 'known-survivor' && !(typeof m.note === 'string' && m.note.trim())) bad.push('a known-survivor needs a "note" naming the audit reference');
     if (typeof m.find === 'string' && m.find === m.replace) bad.push('"find" and "replace" are identical: not a mutation');
@@ -53,8 +54,9 @@ export function copyRepo(root, dest, dirs = COPY_DIRS) {
   for (const d of dirs) {
     const src = path.join(root, d);
     if (!fs.existsSync(src)) continue;
-    fs.cpSync(src, path.join(dest, d), { recursive: true, filter: (p) => !/(^|[\\/])(out|node_modules|\.git)([\\/]|$)/.test(path.relative(root, p)) });
+    fs.cpSync(src, path.join(dest, d), { recursive: true, filter: (p) => !/(^|[\\/])(out|node_modules|\.git|__pycache__|\.pytest_cache)([\\/]|$)/.test(path.relative(root, p)) });
   }
+  if (dirs === COPY_DIRS) for (const f of COPY_FILES) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(dest, f));
 }
 
 /** Apply a mutant to `scratchRoot`. Returns { ok, error }. The file must sit under one of the copied dirs. */
@@ -73,6 +75,8 @@ export function applyMutant(root, scratchRoot, m, dirs = COPY_DIRS) {
 /** Describe a check spec as a command, or null when the spec is not understood. */
 export function checkCommand(spec, cwd) {
   if (/^S-[A-Za-z0-9_-]+$/.test(spec)) return { kind: 'site', id: spec, args: [path.join('tests', 'site', 'run.mjs'), '--only', spec] };
+  const py = spec.match(/^py:(.+)$/); // a pytest file or test id, repo-relative: py:tests/pipeline/test_gate.py
+  if (py) return fs.existsSync(path.join(cwd, py[1].split('::')[0])) ? { kind: 'py', id: spec, args: ['-I', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', py[1]] } : { kind: 'missing', id: spec, error: `pytest file ${py[1]} not found` };
   const m = spec.match(/^unit:(.+)$/);
   if (m) {
     const f = m[1].includes('/') ? m[1] : path.join('tests', 'site', 'unit', m[1]);
@@ -82,12 +86,12 @@ export function checkCommand(spec, cwd) {
 }
 
 /** Run one check in `cwd`. Returns { status: 'pass' | 'fail' | 'error', detail }. */
-export async function runCheck(spec, cwd, env, timeoutMs = 240000) {
+export async function runCheck(spec, cwd, env, timeoutMs = 480000) { // S-EXPLAIN takes about 4 minutes on a quiet Mac
   const cmd = checkCommand(spec, cwd);
-  if (!cmd) return { status: 'error', detail: `unknown check "${spec}" (use S-<ID> or unit:<file>)` };
+  if (!cmd) return { status: 'error', detail: `unknown check "${spec}" (use S-<ID>, unit:<file> or py:<pytest file>)` };
   if (cmd.kind === 'missing') return { status: 'error', detail: cmd.error };
   const { code, out, timedOut } = await new Promise((resolve) => {
-    const child = spawn(process.execPath, cmd.args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd.kind === 'py' ? (process.env.WSE_PYTHON || 'python3') : process.execPath, cmd.args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let buf = '';
     child.stdout.on('data', (d) => { buf += d; }); child.stderr.on('data', (d) => { buf += d; });
     let timedOut = false;

@@ -1,0 +1,11 @@
+{
+  "id": "brief-22",
+  "file": "site/js/brief/card.js",
+  "find": " && !(two && text.offsetHeight <= proof.offsetHeight)",
+  "replace": "",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "On the wide card the sentence shrinks when the column of days is the tall one, and wins nothing. S-BRIEF-CARD's size beside a taller column of days must fail."
+}

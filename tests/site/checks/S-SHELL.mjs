@@ -5,22 +5,32 @@
 //             stale, 'not a forecast', 'not live') stays whole and every visible piece is a whole word (nothing cut with an ellipsis)
 //   legend    on a static first load at peek, and after a peek re-measure, the DOM legend (#map-legend) is inside the visible chart
 //             and nothing covers it (point 13): checked with elementFromPoint at its centre and corners
-//   share     at 390 x 844 the chart not covered by header, sheet, timeline, tools, legend or toast is >= 55% at peek and
-//             >= 35% at half; peek is at most 180 px and holds a three-line sentence whole; half puts the sheet top at
+//   share     at 390 x 844 the chart not covered by header, sheet, timeline, tools, legend or toast is >= 44% at peek and
+//             >= 35% at half; peek is at most 300 px on a run without temperatures and holds the longest sentence whole; half puts the sheet top at
 //             HALF_TOP_DEFAULT (spec 54%; the conflict and its measured trade-off are printed every run); bounding boxes are printed
+//   rest      a live run on short phones (375 x 553, 390 x 664, 375 x 667, 320 x 568, 320 x 454) and at 390 x 844: the resting sheet is the
+//             fullest of its three steps that leaves 150 px of chart, the focused place is in it, Play is whole, half opens 48 px or is no snap
+//   zones     15 days on the phone, scrolled sideways: the row of a zone's words, the sheet and the map's room keep their size
+//   load      on a slow link the sheet never drops below its first height by more than it ends below it, and "Show more" stands clear of the bars
 //   drag      the sheet moves from its handle and from a body scrolled to the top, never from a scrolled body, never from a horizontal
-//             swipe, even mid-gesture (real touch). Peek and half are reached by real taps on the handle, not by store.set
+//             swipe, even mid-gesture (real touch). Peek and full are reached by real taps on the handle, half by its arrow keys, not by store.set
 //   text      every control in the header, map tools and Display menu has visible text (exceptions listed below)
 //   display   Theme / Chart / Units / Time as text items; Auto follows the system; choices persist across a reload
 //   mono      no monospace outside #debug (header, map tools, panel, menu, timeline)
 //   stage     light theme: hairline and shadow on the chart stage; dark: rounded inset (desktop)
 // Failures are collected so one run prints every number; the check fails if any section failed.
+import path from 'node:path';
 import * as inp from '../lib/input.mjs';
+import { Browser } from '../lib/cdp.mjs';
+import { startServer, DEFAULT_DATA } from '../lib/server.mjs';
+import { makeLiveLike } from '../lib/livelike.mjs';
+import { peekRows, PEEK_ROWS, PEEK_ROWS_SLACK } from '../lib/peekrows.mjs';
+import { artifactTmp } from '../lib/artifacts.mjs';
 import { MEASURE, toolsRowProblems, PHONE_WIDTHS, DESKTOP_WIDTHS } from '../lib/toolsrow.mjs';
 
 export const id = 'S-SHELL';
 export const freshProfile = true;
-export const timeoutMs = 150000;
+export const timeoutMs = 300000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOOKS = ['app', 'topbar', 'stage', 'map', 'map-tools', 'view-switch', 'btn-layers', 'layers-panel', 'legend', 'map-status', 'timeline', 'home', 'sheet-handle', 'focus-card', 'home-body', 'toasts', 'live', 'data-chip', 'btn-more', 'btn-display', 'btn-reset', 'btn-expand', 'divider'];
@@ -77,11 +87,14 @@ const TL_SPEC = { peek: 56, half: 72 };
 // HALF_DECISION to { share, ref } (the share he accepts and his decision's reference) and HALF_TOP_DEFAULT.top back to 0.54.
 const HALF_TOP_DEFAULT = { top: 0.58, spec: 0.54, ref: 'W3-04 rescue default 2026-11-19 (spec 11.1 conflict), for Josh to overturn' };
 const HALF_DECISION = null;
-const TARGET = { peek: 0.55, half: HALF_DECISION?.share ?? 0.35 };
-// Spec 11.1 peek contents: handle, place name, a sentence of at most three lines, a 40 px strip; at most 180 px.
-const PEEK_LINES = 3, PEEK_MAX = 180, STRIP_H = 40;
-// A story sentence of the longest kind (W2-06 caps summaries at 110 characters): three lines at 390 px in the peek's own type, which
-// home.css sets (W3-06's peek rule, 17/22, unclamped); the probe reads the computed size and line height and prints them.
+// At rest the sheet holds the week and Play (Josh's pick of 2026-12-26), 297 px of 844: the chart keeps 45.2% (measured with the legend, the
+// tools and the 56 px timeline taken off; 44.5% with Reset shown). 44% is that number less a pixel or two of height.
+const TARGET = { peek: 0.44, half: HALF_DECISION?.share ?? 0.35 };
+// Peek contents: the place and its date, the sentence in at most 60 px, the week in seven columns, Play. 297 px drawn without temperatures;
+// S-HOME holds a live run, whose columns also carry them, to 350.
+const PEEK_SAY = 60, PEEK_MAX = 300;
+// A story sentence of the longest kind (W2-06 caps summaries at 110 characters): at 390 px it takes a smaller type step (home.css, ui/typefit.js)
+// and stays whole; the probe reads the computed size and line height and prints them.
 const LONG_SENTENCE = 'Dry through Saturday under a ridge; rain likely from Sunday as a trough approaches. Fairly sure of the timing.';
 const LEGEND_ROW = 36; // the spec's collapsed phone legend (5.1, 11.1): one 36 px row over the chart (reported for comparison)
 // The legend is the DOM card #map-legend (ui/maplegend.js, W3-11). Point 13: it is always visible. It is read as a person sees it:
@@ -147,16 +160,132 @@ async function sweepTools(page, widths, mobile, h, check, note) {
   await page.eval(`document.getElementById('btn-reset').hidden = true`);
 }
 
-export async function run({ page, baseUrl, assert, newPage }) {
+// ---- the resting sheet on a live run ----
+const OPEN_MIN = 150, STEPS = ['all', 'days', 'play'];
+// the step each screen rests on, for this run: its week has temperatures, rain and how sure
+const REST = [[390, 844, 'all'], [375, 667, 'days|all'], [390, 664, 'days'], [375, 553, 'play'], [320, 568, 'play'], [320, 454, 'play']];
+const REST_LOOK = `(() => {
+  const box = (e) => { if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+  const card = document.getElementById('focus-card'), app = document.getElementById('app'), sheet = box(document.getElementById('home')), play = document.getElementById('brief-pill'), pb = box(play);
+  const tools = Math.max(...[...document.querySelectorAll('#map-tools button')].filter((b) => b.id !== 'btn-reset').map(box).filter(Boolean).map((b) => b.b)), lg = box(document.getElementById('map-legend'));
+  const at = pb && document.elementFromPoint((pb.l + pb.r) / 2, (pb.t + pb.b) / 2), was = card.dataset.rest, tall = {};
+  for (const s of ${JSON.stringify(STEPS)}) { card.dataset.rest = s; tall[s] = card.offsetHeight; } card.dataset.rest = was;
+  const m = document.getElementById('map').getBoundingClientRect(), f = __wse.store.get().focus, p = f && __wse.renderer.project([f.lon, f.lat]);
+  const inScroller = (e) => { const w = e.closest('.strip-wrap'); return !!w && w.scrollWidth > w.clientWidth; };
+  const off = [...document.querySelectorAll('#home button, #home a, #home input, #home textarea, #home summary, #timeline button')].filter((e) => !e.closest('[inert]') && !e.disabled && box(e)).map((e) => [e.id || e.className, box(e), inScroller(e)])
+    .filter(([, b, sc]) => b.t < 0 || b.b > innerHeight + .5 || (!sc && (b.l < -.5 || b.r > innerWidth + .5))).map(([n, b]) => n + ' ' + Math.round(b.t) + '..' + Math.round(b.b));
+  const on = (q) => [...card.querySelectorAll(q)].filter((e) => box(e)).length;
+  const home = document.getElementById('home'); play?.scrollIntoView({ block: 'center' }); const pushed = home.scrollTop; home.scrollTop = 0;
+  return { pushed, snap: app.dataset.snap, step: was, tall, cardH: card.offsetHeight, sheet, tools, legend: lg, open: lg ? lg.t - tools : 0, place: p && { x: m.left + p[0], y: m.top + p[1] }, label: f && f.label,
+    play: pb && { ...pb, top: !!at && play.contains(at), whole: play.scrollWidth <= play.clientWidth && play.scrollHeight <= play.clientHeight, text: play.textContent }, off, vh: innerHeight, vw: innerWidth,
+    days: on('.strip-day'), dates: on('.dt-date'), icons: on('.dt-icon'), rain: on('.dt-rain'), sure: on('.dt-sure'), temps: on('.dt-hi, .dt-lo') };
+})()`;
+
+async function restChecks({ baseUrl, b, check, note }) {
+  const page = await b.newPage(); page.baseUrl = baseUrl;
+  for (const [w, h, want] of REST) {
+    await open(page, baseUrl, { w, h, mobile: true, scheme: 'light' }); await sleep(900);
+    if (w === 390 && h === 844) await page.eval(`(() => { const c = __wse.pins.home(); __wse.pins.add({ kind: 'person', name: 'Theo', city: { ...c, id: 5809844, name: 'Seattle', lat: 47.61, lon: -122.33, admin: 'WA', cc: 'US' } }); })()`);
+    const judgeRest = (r, at) => {
+      note(`rest ${at}: step ${r.step}, sheet ${r.sheet.h.toFixed(0)} px, open map ${r.open.toFixed(0)} px, ${r.label} at ${r.place && r.place.y.toFixed(0)} in ${r.tools.toFixed(0)}..${r.legend && r.legend.t.toFixed(0)}, Play ${r.play && `${r.play.t.toFixed(0)}..${r.play.b.toFixed(0)} "${r.play.text}"`}`);
+      check(r.snap === 'peek' && r.legend, `rest ${at}: the sheet rests and the legend is on screen (${r.snap})`);
+      // what each step would leave open, from its own measured height
+      const fits = STEPS.find((s) => r.open + r.cardH - r.tall[s] >= OPEN_MIN) || 'play';
+      check(r.step === fits, `rest ${at}: rests on "${r.step}", but "${fits}" is the fullest step that leaves ${OPEN_MIN} px of map (${JSON.stringify(r.tall)}, open ${r.open.toFixed(0)})`);
+      check(r.open >= OPEN_MIN || r.step === 'play', `rest ${at}: ${r.open.toFixed(0)} px of open map, want ${OPEN_MIN}`);
+      check(r.open >= 50, `rest ${at}: ${r.open.toFixed(0)} px of open map even at the smallest step`);
+      check(r.place && r.place.x >= 6 && r.place.x <= r.vw - 6 && r.place.y >= r.tools + 6 && r.place.y <= r.legend.t - 6, `rest ${at}: ${r.label} is not in the open map (${JSON.stringify(r.place)}, ${r.tools}..${r.legend && r.legend.t})`);
+      check(r.play && r.play.top && r.play.whole && r.play.h >= 44 && r.play.t >= r.sheet.t && r.play.b <= r.vh && r.play.l >= 0 && r.play.r <= r.vw, `rest ${at}: Play is not whole, on top and on screen (${JSON.stringify(r.play)})`);
+      check(r.off.length === 0, `rest ${at}: a control is off screen: ${r.off.join(', ')}`);
+      check(r.pushed === 0, `rest ${at}: bringing Play into view scrolls the sheet's own frame by ${r.pushed} px`);
+      const shown = [r.days, r.dates, r.icons, r.rain, r.sure].map((n) => n > 0);
+      check(r.step === 'play' ? r.days === 0 : shown.every(Boolean), `rest ${at}: the days, their dates, icons, rain and how sure show together or not at all (${shown})`);
+      check((r.temps > 0) === (r.step === 'all'), `rest ${at}: temperatures show on the full step only (${r.temps})`);
+    };
+    const r = await page.eval(REST_LOOK), at = `${w} x ${h}`;
+    judgeRest(r, at);
+    check(want.split('|').includes(r.step), `rest ${at}: step "${r.step}", want "${want}"`);
+    // another place on the map: its own sentence and week, the same rules
+    await page.eval(`(async () => { const p = __wse.pins.all()[0], ui = __wse.ui.home; await ui.focusPlace({ key: 'pin:' + p.id, kind: 'person', id: p.id, city: p.city, lat: p.city.lat, lon: p.city.lon, label: 'Seattle, WA', title: 'Theo', pin: p }); })()`); await sleep(1500);
+    const o = await page.eval(REST_LOOK); check(/Seattle/.test(o.label), `rest ${at}: Seattle is focused (${o.label})`); judgeRest(o, at + ' Seattle');
+    await page.eval(`__wse.ui.home.focusPlace(__wse.ui.home.homePlace())`); await sleep(1200);
+    // up one step: half opens at least 48 px over the resting sheet with the legend whole, or the step goes to full
+    const h0 = (await page.eval(REST_LOOK)).sheet.h;
+    await page.eval(`document.getElementById('sheet-handle').focus()`); await inp.key(page, null, 'ArrowUp'); await sleep(600);
+    const u = await page.eval(REST_LOOK);
+    check(u.snap === 'full' || (u.snap === 'half' && u.sheet.h >= h0 + 47 && u.legend && u.legend.h >= 35 && u.legend.t >= u.tools - .5), `rest ${at}: one step up opens ${(u.sheet.h - h0).toFixed(0)} px (${u.snap}), legend ${JSON.stringify(u.legend)} under tools ${u.tools}`);
+    await inp.key(page, null, 'ArrowDown'); await sleep(600);
+    const d = await page.eval(REST_LOOK); check(d.snap === 'peek' && Math.abs(d.sheet.h - h0) < 1, `rest ${at}: one step down goes back to rest (${d.snap}, ${d.sheet.h} against ${h0})`);
+  }
+  // the smallest phone has no half: a day tapped in the open panel moves the map and leaves the panel open
+  await page.eval(`document.getElementById('sheet-handle').focus()`); await inp.key(page, null, 'ArrowUp'); await sleep(700);
+  await page.eval(`document.querySelector('#sec-week .strip-day[data-day="2"]').scrollIntoView({ block: 'center' })`); await sleep(300);
+  const tap0 = await page.eval('__wse.store.get().t'); await inp.tap(page, '#sec-week .strip-day[data-day="2"]'); await sleep(1200);
+  const tapped = await page.eval(`({ snap: document.getElementById('app').dataset.snap, store: __wse.store.get().sheet, inert: document.getElementById('home-body').inert, t: __wse.store.get().t })`);
+  check(tapped.snap === 'full' && tapped.store === 'full' && !tapped.inert && tapped.t !== tap0, `320 x 454: a day tapped in the open panel must keep it open and move the map (${JSON.stringify(tapped)}, was ${tap0})`);
+  await page.eval(`document.getElementById('sheet-handle').focus()`); await inp.key(page, null, 'ArrowDown'); await sleep(600);
+  // a window that shrinks under an open panel (a keyboard, split screen) leaves it open and the field in it focused, and the store names the same stop
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(900);
+  await page.eval(`document.getElementById('sheet-handle').focus()`); await inp.key(page, null, 'ArrowUp'); await sleep(700);
+  await page.eval(`document.querySelector('#quickadd-host textarea').focus()`); await sleep(300);
+  for (const [h, want] of [[844, 'half'], [500, 'half'], [400, 'full'], [844, 'full']]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(900);
+    const k = await page.eval(`({ snap: document.getElementById('app').dataset.snap, store: __wse.store.get().sheet, inert: document.getElementById('home-body').inert, field: document.activeElement.tagName })`);
+    check(k.snap === want && k.store === want && !k.inert && k.field === 'TEXTAREA', `390 x ${h}: a panel open with its field focused, want "${want}" and the field: ${JSON.stringify(k)}`);
+  }
+  await page.eval(`__wse.ui.layout ? __wse.ui.layout.setSnap('peek') : __wse.store.set({ sheet: 'peek' })`); await sleep(700);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 454, deviceScaleFactor: 2, mobile: true }); await sleep(900);
+  // a phone turned from short to tall and back takes the step of the size it has
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(900);
+  check((await page.eval(REST_LOOK)).step === 'all', 'rest: a window made taller shows the whole week again');
+
+  // 15 days: the zones' words come and go as the table scrolls, and nothing else moves
+  await page.eval(`(() => { window.__pads = []; const r = __wse.renderer, f = r.setPadding.bind(r); r.setPadding = (p) => { window.__pads.push(JSON.stringify(p)); return f(p); }; __wse.store.set({ range: 15 }); })()`);
+  await page.waitFor(`document.querySelectorAll('#focus-card .strip-day').length > 10`, { timeout: 8000 }); await sleep(900); await page.eval('window.__pads.length = 0');
+  const seen = [];
+  for (const x of [0, 60, 120, 180, 240, 300, 360, 420, 9999]) {
+    await page.eval(`(() => { const w = document.querySelector('#focus-card .strip-wrap'); w.style.scrollSnapType = 'none'; w.scrollLeft = ${x}; })()`); await sleep(500);
+    seen.push(await page.eval(`(() => { const c = document.getElementById('focus-card'), t = c.querySelector('.strip-day').getBoundingClientRect(); return { sheet: Math.round(document.getElementById('home').getBoundingClientRect().height), row: Math.round(t.top - c.querySelector('.strip-wrap').getBoundingClientRect().top), day: Math.round(t.height), words: [...c.querySelectorAll('.dt-band-text')].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.textContent).join('+') }; })()`));
+  }
+  const pads = await page.eval('[...new Set(window.__pads)]');
+  note('zones: ' + seen.map((s) => `${s.sheet}/${s.row}/"${s.words}"`).join(' ') + `; map room ${pads.join(' ') || 'untouched'}`);
+  check(new Set(seen.map((s) => s.words)).size >= 2, `zones: the words come and go in this walk (${seen.map((s) => s.words)})`);
+  check(new Set(seen.map((s) => `${s.sheet}|${s.row}|${s.day}`)).size === 1 && pads.length <= 1, `zones: the sheet, the zone row or the map's room changes as the days scroll: ${JSON.stringify(seen)} ${pads}`);
+  await page.close();
+
+  // a slow link: the sheet's height and the bars under "Show more", frame by frame from the first paint
+  for (const [w, h] of [[390, 844], [375, 553]]) {
+    const p = await b.newPage(); p.baseUrl = baseUrl;
+    await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await p.send('Network.enable'); await p.send('Network.emulateNetworkConditions', { offline: false, latency: 120, downloadThroughput: 700e3, uploadThroughput: 190e3 });
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__load = { hs: [], over: [], empty: 0 }; (() => { const f = () => { const e = document.getElementById('home'); if (e && e.getClientRects().length) { const L = document.querySelector('#sheet-handle .sh-label').getBoundingClientRect();
+      const x = Math.round(innerHeight - e.getBoundingClientRect().top); if (__load.hs.at(-1) !== x) __load.hs.push(x);
+      for (const k of document.querySelectorAll('#home .skeleton')) { const r = k.getBoundingClientRect(); if (r.width && L.width && r.left < L.right - 1 && r.right > L.left + 1 && r.top < L.bottom - 1 && r.bottom > L.top + 1 && __load.over.length < 3) __load.over.push([Math.round(performance.now()), k.parentElement.className, Math.round(r.top), Math.round(L.bottom)]); } }
+      requestAnimationFrame(f); }; requestAnimationFrame(f); })();` });
+    await p.goto(baseUrl); await p.waitFor('window.__wse && window.__wse.storyReady === true', { timeout: 60000 }); await sleep(1500);
+    const l = await p.eval('window.__load'), first = l.hs[0], last = l.hs.at(-1), low = Math.min(...l.hs);
+    note(`load ${w} x ${h}: the sheet's heights ${l.hs.slice(0, 14).join(' ')}${l.hs.length > 14 ? ' ...' : ''} to ${last}`);
+    check(low >= Math.min(first, last) - 1, `load ${w} x ${h}: the sheet drops to ${low} px between its first ${first} and its last ${last}`);
+    check(Math.abs(first - last) <= 60, `load ${w} x ${h}: the first sheet is ${first} px and the last ${last}`);
+    check(l.over.length === 0, `load ${w} x ${h}: "Show more" prints over a loading bar: ${JSON.stringify(l.over)}`);
+    await p.close();
+  }
+}
+
+export async function run({ page, baseUrl, assert, dataDir }) {
   const fails = [];
   const check = (cond, msg) => { if (!cond) fails.push(msg); return !!cond; };
   const note = (s) => console.log('  ' + s);
   const snapNow = () => page.eval(`document.getElementById('app').dataset.snap`);
-  // Reach a snap point the way a person does: tap the sheet handle (peek -> half -> full -> peek) until it is there.
+  // Reach a snap point the way a person does: a tap on the handle opens the panel (full) and closes it (peek); the arrow keys step through half.
   const reach = async (want) => {
-    for (let i = 0; i < 4 && (await snapNow()) !== want; i++) { await inp.tap(page, '#sheet-handle'); await sleep(550); }
+    for (let i = 0; i < 3 && (await snapNow()) !== want; i++) {
+      if (want === 'half') { await page.eval(`document.getElementById('sheet-handle').focus()`); await inp.key(page, null, (await snapNow()) === 'peek' ? 'ArrowUp' : 'ArrowDown'); }
+      else await inp.tap(page, '#sheet-handle');
+      await sleep(550);
+    }
     await sleep(300);
-    check((await snapNow()) === want, `could not reach ${want} by tapping the handle, at ${await snapNow()}`);
+    check((await snapNow()) === want, `could not reach ${want} from the handle, at ${await snapNow()}`);
   };
 
   // ================= the legend on a static first load, at peek (Josh point 13, spec 5.1) =================
@@ -234,13 +363,17 @@ export async function run({ page, baseUrl, assert, newPage }) {
     if (shown) { await inp.tap(page, '#btn-reset'); await sleep(500); }
     check(await page.eval(`document.getElementById('btn-reset').hidden`), `${snap}: Reset did not hide after it was tapped`);
     check((await snapNow()) === snap, `${snap}: panning the map and tapping Reset moved the sheet to ${await snapNow()}`);
+    return c;
   };
   report('peek', pk);
   for (const [k, b] of Object.entries(pk.g.blocks)) note(`   ${k}: x ${b.x.toFixed(0)} y ${b.y.toFixed(0)} w ${b.w.toFixed(0)} h ${b.h.toFixed(0)}`);
   for (const b of pk.g.extra) note(`   ${b.sel}: x ${b.x.toFixed(0)} y ${b.y.toFixed(0)} w ${b.w.toFixed(0)} h ${b.h.toFixed(0)}`);
   check(Math.abs(pk.tlH - TL_SPEC.peek) <= 1, `peek: measured timeline ${pk.tlH.toFixed(1)} px, spec ${TL_SPEC.peek} px`);
-  check(judge('peek', pk).v !== 'fail', `chart share at peek ${(pk.share * 100).toFixed(1)}% < 55% (measured boxes, no substitution)`);
-  check(peekH <= 180.5, `peek sheet height ${peekH} > 180`);
+  check(judge('peek', pk).v !== 'fail', `chart share at peek ${(pk.share * 100).toFixed(1)}% < ${TARGET.peek * 100}% (measured boxes, no substitution)`);
+  // a live run's columns show more rows than a recorded week's (the confidence dots, the temperatures): the sheet may grow by just those
+  const cols = await peekRows(page);
+  check(cols.rows <= PEEK_ROWS + cols.more + PEEK_ROWS_SLACK, `peek: the day columns are ${cols.rows} px, want at most ${PEEK_ROWS + cols.more}`);
+  check(peekH <= PEEK_MAX + cols.more + 0.5, `peek sheet height ${peekH} > ${PEEK_MAX + cols.more}`);
   // Peek holds its content: the summary sentence is on screen (at least one line) and every visible part of the focus card lies
   // inside the sheet, none cut by its bottom edge. (Measured, not a fixed floor: a live card with a one-line sentence is shorter.)
   const pc = await page.eval(`(() => { const sh = document.getElementById('home').getBoundingClientRect(); const s = document.querySelector('#focus-card .summary');
@@ -250,12 +383,38 @@ export async function run({ page, baseUrl, assert, newPage }) {
   note(`peek content: sheet ${pc.top.toFixed(0)}..${pc.bottom.toFixed(0)}; ${pc.kids.map((k) => `${k.sel} ${k.t.toFixed(0)}..${k.b.toFixed(0)}`).join(', ')}`);
   check(pc.summary && pc.summary.h >= pc.summary.lh - 0.5, `peek sheet height ${peekH}: the summary sentence is not on screen at peek (${JSON.stringify(pc.summary)})`);
   for (const k of pc.kids) check(k.t >= pc.top - 0.5 && k.b <= pc.bottom + 0.5, `peek sheet height ${peekH} cuts the focus card's ${k.sel} (${k.t.toFixed(0)}..${k.b.toFixed(0)} in a sheet ${pc.top.toFixed(0)}..${pc.bottom.toFixed(0)})`);
-  const content = await page.eval(`(() => { const hd = document.getElementById('sheet-handle'), c = document.getElementById('focus-card'); return hd.getBoundingClientRect().height + c.scrollHeight; })()`);
-  check(peekH <= content + 40, `peek ${peekH} px is far taller than its content (${content} px): peek must be content-driven`);
+  const content = await page.eval(`(() => { return document.getElementById('focus-card').scrollHeight; })()`);
+  check(Math.abs(peekH - content) <= 2, `peek ${peekH} px is not its content's height (${content} px): peek must be content-driven`);
   await shareWithReset('peek', pk);
 
-  // Peek holds a sentence of up to three lines whole (spec 11.1): the focus card's sentence is replaced by a 110-character one that
-  // wraps to three lines; all three are on screen, nothing is cut, the sheet is still at most 180 px and the chart still >= 55%.
+  // The week and Play are in the resting sheet and work there: seven whole day columns, each a 44 px target, and one Play button, all
+  // inside the sheet, reachable by the keyboard (nothing around them is inert), each the topmost thing at its own middle.
+  {
+    const w = await page.eval(`(() => { const sh = document.getElementById('home').getBoundingClientRect(), c = document.getElementById('focus-card');
+      const one = (e) => { const r = e.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, h: r.height, inside: r.left >= 0 && r.right <= innerWidth && r.top >= sh.top && r.bottom <= sh.bottom + 0.5, top: !!top && (top === e || e.contains(top)), inert: !!e.closest('[inert]'), name: (e.getAttribute('aria-label') || e.textContent).trim(), disabled: !!e.disabled }; };
+      return { days: [...c.querySelectorAll('.strip-day')].map(one), play: [...document.querySelectorAll('#brief-pill')].map((e) => ({ ...one(e), inCard: c.contains(e) })) }; })()`);
+    note(`peek week: ${w.days.length} days ${w.days.map((d) => d.w.toFixed(0) + 'x' + d.h.toFixed(0)).join(' ')}; Play ${JSON.stringify(w.play)}`);
+    check(w.days.length >= 1 && w.days.every((d) => d.inside && d.top && !d.inert && d.name && d.w >= 43.99 && d.h >= 44), 'peek: a day column is outside the sheet, covered, inert, unnamed or under 44 px: ' + JSON.stringify(w.days));
+    check(w.play.length === 1 && w.play[0].inCard && w.play[0].inside && w.play[0].top && !w.play[0].inert && !w.play[0].disabled && w.play[0].h >= 44, 'peek: Play is not one whole, pressable button in the resting sheet: ' + JSON.stringify(w.play));
+    const t0 = await page.eval('__wse.store.get().t');
+    if (w.days.length > 1) {
+      await inp.tap(page, '#focus-card .strip-day[data-day="1"]'); await sleep(800);
+      check((await page.eval('__wse.store.get().t')) !== t0 && (await snapNow()) === 'peek', 'peek: a tap on a day must move the map to it and leave the sheet at rest');
+      await inp.key(page, null, 'ArrowLeft'); await inp.key(page, null, 'Enter'); await sleep(800);
+      check(await page.eval(`document.activeElement?.closest?.('#focus-card') && document.activeElement.dataset.day === '0' && document.activeElement.classList.contains('is-active')`), 'peek: ArrowLeft then Enter must pick the first day and keep focus on it');
+    }
+    // the sheet still drags from a day and from Play, and the drag presses neither
+    for (const from of ['#focus-card .strip-day[data-day="0"]', '#brief-pill']) {
+      const before = await page.eval('__wse.store.get().t');
+      await inp.drag(page, from, { by: { dx: 0, dy: -420 }, touch: true, steps: 12, ms: 320 }); await sleep(700);
+      check((await snapNow()) !== 'peek', `peek: a drag up that starts on ${from} must raise the sheet`);
+      check((await page.eval('__wse.store.get().t')) === before && !(await page.eval('__wse.ui.brief.isOpen()')), `peek: a drag from ${from} must not press it`);
+      await reach('peek');
+    }
+  }
+
+  // Peek holds the longest sentence whole: the focus card's sentence is replaced by a 110-character one, which takes a smaller type step;
+  // every line is on screen, nothing is cut, its place is at most 60 px, the sheet is no taller and the chart keeps its share.
   {
     const orig = await page.eval(`document.querySelector('#focus-card .summary')?.textContent ?? null`);
     check(orig !== null, 'peek: the focus card has no summary sentence');
@@ -265,20 +424,16 @@ export async function run({ page, baseUrl, assert, newPage }) {
         const probe = s.cloneNode(true); probe.style.cssText = 'display:block;-webkit-line-clamp:none;overflow:visible;position:absolute;visibility:hidden;width:' + s.clientWidth + 'px'; s.parentNode.append(probe);
         const natural = Math.round(probe.getBoundingClientRect().height / lh); probe.remove();
         const b = s.getBoundingClientRect(), sh = document.getElementById('home').getBoundingClientRect();
-        return { fs: parseFloat(cs.fontSize), lh, natural, shown: Math.round(b.height / lh), clipped: s.scrollHeight > s.clientHeight + 1, bottom: b.bottom, sheetBottom: sh.bottom, sheetH: sh.height }; })()`);
+        return { fs: parseFloat(cs.fontSize), lh, natural, shown: Math.round(b.height / lh), clipped: cs.overflowY !== 'visible' && s.scrollHeight > s.clientHeight + 1, week: document.querySelector('#focus-card .strip-frame').getBoundingClientRect().top, bottom: b.bottom, sheetBottom: sh.bottom, sheetH: sh.height }; })()`);
       const c3 = await chartShare(page, 'peek');
-      note(`peek with a three-line sentence (set at ${r.fs}/${r.lh} px): ${r.natural} lines wrapped, ${r.shown} shown, clipped ${r.clipped}, sheet ${r.sheetH.toFixed(0)} px, chart share ${(c3.share * 100).toFixed(1)}%`);
-      check(r.natural === PEEK_LINES, `peek probe: the 110-character sentence should wrap to ${PEEK_LINES} lines at 390 px, wrapped to ${r.natural}`);
-      check(r.shown === Math.min(PEEK_LINES, r.natural) && !r.clipped, `peek cuts a ${r.natural}-line sentence to ${r.shown} line(s) (clipped ${r.clipped}); spec 11.1 allows ${PEEK_LINES}`);
-      check(r.bottom <= r.sheetBottom + 0.5, `peek: the three-line sentence runs past the sheet (${r.bottom.toFixed(0)} > ${r.sheetBottom.toFixed(0)})`);
-      check(r.sheetH <= PEEK_MAX + 0.5, `peek with a three-line sentence is ${r.sheetH.toFixed(0)} px, over ${PEEK_MAX}`);
-      check(judge('peek', c3).v === 'pass', `chart share at peek with a three-line sentence ${(c3.share * 100).toFixed(1)}% < 55%`);
-      // The spec's fourth peek item, the 40 px strip, belongs to the focus card (ui/home.js, W3-06), which draws none yet. Reported,
-      // never counted as conformant: the sheet this would need and whether it fits the 180 px cap are printed every run.
-      const strip = await page.eval(`!!document.querySelector('#focus-card svg, #focus-card .strip-wrap')`);
-      const withStrip = r.sheetH + STRIP_H + 4;
-      if (!strip) note(`DEVIATION (spec 11.1 peek contents, Josh-visible): the focus card has no 40 px strip (ui/home.js, W3-06). With it and a three-line sentence at ${r.fs}/${r.lh} px the peek would be ${withStrip.toFixed(0)} px${withStrip > PEEK_MAX ? `, over the ${PEEK_MAX} px cap: the cap or the sentence's three lines must give` : ''}`);
-      else check(r.sheetH <= PEEK_MAX + 0.5, `peek with the strip and a three-line sentence is ${r.sheetH.toFixed(0)} px, over ${PEEK_MAX}`);
+      note(`peek with the longest sentence (set at ${r.fs}/${r.lh} px): ${r.natural} lines wrapped, ${r.shown} shown, clipped ${r.clipped}, sheet ${r.sheetH.toFixed(0)} px, chart share ${(c3.share * 100).toFixed(1)}%`);
+      check(r.fs >= 13 && r.shown * r.lh <= PEEK_SAY + 0.5, `peek: the 110-character sentence takes ${(r.shown * r.lh).toFixed(0)} px at ${r.fs} px type, want at most ${PEEK_SAY} px at 13 px or more`);
+      check(r.shown === r.natural && !r.clipped, `peek cuts a ${r.natural}-line sentence to ${r.shown} line(s) (clipped ${r.clipped})`);
+      check(r.bottom <= r.week + 0.5, `peek: the longest sentence runs into the week (${r.bottom.toFixed(0)} > ${r.week.toFixed(0)})`);
+      check(r.bottom <= r.sheetBottom + 0.5, `peek: the longest sentence runs past the sheet (${r.bottom.toFixed(0)} > ${r.sheetBottom.toFixed(0)})`);
+      const most = PEEK_MAX + cols.more, least = TARGET.peek - cols.more / 844;
+      check(r.sheetH <= most + 0.5, `peek with the longest sentence is ${r.sheetH.toFixed(0)} px, over ${most.toFixed(0)}`);
+      check(c3.share >= least, `chart share at peek with the longest sentence ${(c3.share * 100).toFixed(1)}% < ${(least * 100).toFixed(1)}%`);
       await page.eval(`document.querySelector('#focus-card .summary').textContent = ${JSON.stringify(orig)}`); await sleep(700);
     }
   }
@@ -299,6 +454,19 @@ export async function run({ page, baseUrl, assert, newPage }) {
     note(`DEVIATION (spec 11.1, Josh-visible): half sheet top ${(HALF_TOP_DEFAULT.top * 100).toFixed(0)}% (spec ${(HALF_TOP_DEFAULT.spec * 100).toFixed(0)}%), sheet ${half ? half.h.toFixed(0) : '?'} px; at ${(HALF_TOP_DEFAULT.spec * 100).toFixed(0)}% the sheet would be ${Math.round(844 * (1 - HALF_TOP_DEFAULT.spec))} px and the chart ${(at.share * 100).toFixed(1)}% (${(at.without * 100).toFixed(1)}% with no legend at all), under 35%. ${HALF_TOP_DEFAULT.ref}`);
   }
   await shareWithReset('half', hf);
+  // A wider UI font (Verdana here; DejaVu Sans on the Linux CI runner, whose fonts are wider than macOS's) must not cost the half snap its
+  // share: the same pan-and-Reset measurement under a forced wide font keeps at least 4 px of legend height (about 0.35% of the chart) above the target.
+  {
+    await page.eval(`(() => { const st = document.createElement('style'); st.id = 'wide-font'; st.textContent = 'html, html * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }'; document.head.append(st); })()`); await sleep(500);
+    const wf = await chartShare(page, 'half');
+    const wr = await shareWithReset('half', wf);
+    const slack = 4 * (wr.legend ? wr.legend.w : 0) / (wr.g.canvas.w * wr.g.canvas.h);
+    const parts = await page.eval(`JSON.stringify(['.mlg-toggle', '.mlg-title', '.mlg-mini', '.mlg-chev', '.mlg-what'].map((q) => { const e = document.querySelector('#map-legend ' + q); const r = e && e.getBoundingClientRect(); return r ? q.slice(5) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0) + (e.scrollWidth > e.clientWidth + 0.5 ? ' (clipped)' : '') : q + ' n/a'; }))`);
+    note(`wide font collapsed legend parts: ${parts}`);
+    note(`wide font, half with Reset: chart share ${(wr.share * 100).toFixed(2)}% (target ${(TARGET.half * 100).toFixed(0)}% + ${(slack * 100).toFixed(2)}% for 4 px of legend height); legend ${wr.legend ? wr.legend.w.toFixed(0) + 'x' + wr.legend.h.toFixed(0) : 'n/a'}`);
+    check(wr.share >= TARGET.half + slack, `wide font: half with Reset ${(wr.share * 100).toFixed(2)}% leaves less than 4 px of slack over ${(TARGET.half * 100).toFixed(0)}%`);
+    await page.eval(`document.getElementById('wide-font')?.remove()`); await sleep(400);
+  }
 
   // dragging: the handle, a body at the top, never a scrolled body (real touch)
   await reach('half');
@@ -375,6 +543,15 @@ export async function run({ page, baseUrl, assert, newPage }) {
     if (name0 === 'live stale') check(/stale$/.test(c.text), `chip [${name}] must end with the stale warning: "${c.text}"`);
     if (name0 === 'live very stale') check(/very stale$/.test(c.text), `chip [${name}] must end with "very stale": "${c.text}"`);
   }
+  // whatever hour the run started ("12 pm" is wider than "1 am"), the line keeps 4 px free, measured with a 4 px spacer after its last word
+  const tight = [];
+  for (let k = 0; k < 24; k++) {
+    await page.eval(`__wse.ui.header.setManifest(${JSON.stringify(states['live fresh'](baseM, NOW - k * 3600e3))})`); await sleep(30);
+    const o = await page.eval(`(() => { const t = document.querySelector('#data-chip .chip-text'), s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:4px;height:1px'; t.append(s);
+      const over = s.getBoundingClientRect().right - t.getBoundingClientRect().right; s.remove(); return { over, text: t.textContent }; })()`);
+    if (o.over > 1) tight.push(`"${o.text}" ${o.over.toFixed(1)} px`);
+  }
+  check(tight.length === 0, `chip @${CW}: under 4 px free after ${tight.length} of 24 run hours: ${tight.join(', ')}`);
   // map tools and brand at this width: every #map-tools control sits inside the stage, and a brand stays visible in the header
   for (const withReset of [false, true]) {
     await page.eval(`document.getElementById('btn-reset').hidden = ${!withReset}`); await sleep(100);
@@ -485,6 +662,13 @@ export async function run({ page, baseUrl, assert, newPage }) {
   note('stage light: ' + JSON.stringify(sl)); note('stage dark: ' + JSON.stringify(sd));
   check(sl.border === '1px solid' && sl.shadow !== 'none' && parseFloat(sl.radius) >= 14, 'light stage needs a 1 px hairline, a shadow and a 14 px radius: ' + JSON.stringify(sl));
   check(parseFloat(sd.radius) >= 14 && sd.left > 0 && sd.right > 0, 'dark stage needs the rounded inset: ' + JSON.stringify(sd));
+
+  // ================= the resting sheet on a live run =================
+  {
+    const srv = await startServer({ dataDir: makeLiveLike(path.join(artifactTmp('s-shell-'), 'data'), path.join(path.dirname(DEFAULT_DATA), 'synthetic-15d')) });
+    const b = await Browser.launch({ baseUrl: srv.baseUrl });
+    try { await restChecks({ baseUrl: srv.baseUrl, b, check, note }); } finally { await b.close(); await srv.close(); }
+  }
 
   for (const f of fails) console.log('  FAIL: ' + f);
   assert.ok(fails.length === 0, `${fails.length} S-SHELL failure(s):\n - ` + fails.join('\n - '));

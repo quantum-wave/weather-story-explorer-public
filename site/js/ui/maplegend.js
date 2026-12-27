@@ -4,6 +4,7 @@
 // footer and one provenance line. Every word and colour comes from palette.legendSpec(); the run line from runLine() (the active case's chip text).
 // It works with or without store.lens (Pattern by default) and with or without a guide to open.
 import { legendSpec, LENS_FIELDS, colorsOf } from '../render/palette.js';
+import { keepOutChanged } from '../render/annotate.js';
 import { runLabel, caseForLens } from '../data/kind.js';
 import { sampleBadgeText } from './header.js';
 import { getManifest } from '../data/index.js';
@@ -35,8 +36,10 @@ export function legendModel(s, manifest) {
   const lens = fillOf(s), fill = LENS_FIELDS[lens].fill, ground = groundOf(s), colors = colorsOf(s?.colors);
   const signed = fill === 'z500a' || fill === 't850a';
   const units = s?.units === 'us' ? 'us' : 'metric';
-  const spec = legendSpec(fill, ground, signed ? LO : null, signed ? HI : null, units, colors);
-  const lo = spec.stops[0]?.from ?? LO, hi = spec.stops[spec.stops.length - 1]?.to ?? HI, span = hi - lo || 1;
+  // the air-mass scale only has edges to +-10 °C: a bar as wide as Pattern's +-42 would squeeze its seven labels into a quarter of it
+  const [bLo, bHi] = fill === 't850a' ? [-14, 14] : [LO, HI];
+  const spec = legendSpec(fill, ground, signed ? bLo : null, signed ? bHi : null, units, colors);
+  const lo = spec.stops[0]?.from ?? bLo, hi = spec.stops[spec.stops.length - 1]?.to ?? bHi, span = hi - lo || 1;
   const pct = (v) => ((v - lo) / span) * 100;
   let bar = spec.stops.map((st) => ({ from: st.from, to: st.to, left: pct(st.from), width: pct(st.to) - pct(st.from), color: st.color, gap: !!st.gap }));
   const gapStop = spec.stops.find((st) => st.gap);
@@ -45,6 +48,17 @@ export function legendModel(s, manifest) {
     // the two labels beside the unshaded gap lean away from it so they never overlap
     align: gapStop && t.value === gapStop.from ? 'end' : gapStop && t.value === gapStop.to ? 'start' : 'mid',
   }));
+  if (fill !== 'tp6') {
+    for (const t of ticks) if (t.align === 'mid' && t.left >= 99) t.edge = 'end'; // an edge at the bar's end: its label leans back inside the card
+    // Crowded labels (the +-3, +-6, +-10 of the air-mass scale sit a few pixels apart) go on a second row instead of touching: a label
+    // goes on the first row unless it would come within 6 px of the one before it on that row. 280 px is the narrowest bar.
+    const W = 280, w = (t) => t.label.length * 7 + 4, ends = [-1e9, -1e9];
+    for (const t of ticks) {
+      const x = (t.left / 100) * W, half = w(t) / 2;
+      const rowIx = t.align === 'mid' ? (x - half - 6 >= ends[0] ? 0 : (x - half - 6 >= ends[1] ? 1 : 0)) : 1;
+      t.row = rowIx + 1; ends[rowIx] = Math.max(ends[rowIx], x + (t.align === 'end' ? 0 : half * (t.align === 'start' ? 2 : 1)));
+    }
+  }
   if (fill === 'tp6') {
     // Rain bands run 0.1 to 300 mm: drawn to scale the common ones would be hairlines, so the bar is one equal step per band
     // (as ECMWF's own rain legend is), each edge labelled, neighbours on alternate rows. Two labels on one row are two bands apart, so
@@ -60,6 +74,9 @@ export function legendModel(s, manifest) {
     lens, fill, ground, colors, spec, bar, ticks, units,
     hatch: wantsHatch && hasSpread,
     hatchNote: wantsHatch && !hasSpread ? NO_SPREAD : null,
+    // every line the lens draws beside its fill, with a key only while it is on the map: Height contours takes Pattern's own line and
+    // the other lenses' context lines away, never the jet's isotachs or the Confidence lens' 6 dam line
+    lines: [fill === 'z500a' && s?.overlays?.contours === false ? null : spec.lineSample, s?.overlays?.contours === false ? null : spec.contourSample].filter(Boolean),
     run: runLine(s, manifest),
   };
 }
@@ -113,7 +130,7 @@ export function mountMapLegend({ store = defaultStore, bus = defaultBus, host, o
 
   function build() {
     const m = legendModel(store.get(), getManifest());
-    const key = JSON.stringify([m.fill, m.ground, m.colors, m.units, m.hatch, m.hatchNote, m.run, isCollapsed]);
+    const key = JSON.stringify([m.fill, m.ground, m.colors, m.units, m.hatch, m.hatchNote, m.lines, m.run, isCollapsed]);
     if (key === lastKey) return;
     lastKey = key;
     const { spec } = m;
@@ -135,7 +152,7 @@ export function mountMapLegend({ store = defaultStore, bus = defaultBus, host, o
     const ticks = el('div', { class: 'mlg-ticks' },
       m.ticks.map((t) => el('span', { class: 'mlg-tick' + (t.major ? ' major' : ''), 'data-value': String(t.value), 'data-align': t.align, 'data-row': t.row === 2 ? '2' : null, 'data-edge': t.edge || null, style: `left:${t.left}%`, text: t.label })));
     const scale = el('div', { class: 'mlg-scale' + (m.fill === 'tp6' ? ' mlg-scale-rain' : '') }, [bar, ticks]);
-    const unit = el('p', { class: 'mlg-unit' }, [el('span', { class: 'mlg-unit-name', text: spec.unit }),
+    const unit = el('p', { class: 'mlg-unit' + (spec.unitSwitch ? ' mlg-unit-sr' : '') }, [el('span', { class: 'mlg-unit-name', text: spec.unit }),
       spec.ends ? el('span', { class: 'mlg-ends' }, [el('span', { text: spec.ends.low }), el('span', { text: spec.ends.high })]) : null]);
 
     // The mm / in switch (rain only): a two-button group; the choice is the store's `units`, kept for next time
@@ -146,7 +163,9 @@ export function mountMapLegend({ store = defaultStore, bus = defaultBus, host, o
     })) : null;
 
     const rows = [];
-    if (spec.lineSample) rows.push(el('p', { class: 'mlg-row mlg-lines' }, [svgLine('mlg-swatch mlg-line'), el('span', { class: 'mlg-label-num', text: spec.lineSample.label }), el('span', { text: spec.lineSample.text })]));
+    const lineRow = (l) => rows.push(el('p', { class: 'mlg-row mlg-lines' }, [svgLine('mlg-swatch mlg-line' + (l.line ? ` mlg-line-${l.line}` : '')), l.label ? el('span', { class: 'mlg-label-num', text: l.label }) : null, el('span', { text: l.text })]));
+    m.lines.forEach(lineRow);
+    if (spec.centres) rows.push(el('p', { class: 'mlg-row mlg-centres', text: spec.centres }));
     if (m.hatch) rows.push(el('p', { class: 'mlg-row mlg-hatch' }, [el('span', { class: 'mlg-swatch mlg-hatch-swatch', 'aria-hidden': 'true' }), el('span', { text: spec.hatch })]));
     if (m.hatchNote) rows.push(el('p', { class: 'mlg-row mlg-nospread', text: m.hatchNote }));
 
@@ -157,6 +176,7 @@ export function mountMapLegend({ store = defaultStore, bus = defaultBus, host, o
     ]);
     body.hidden = isCollapsed;
     root.replaceChildren(head, body);
+    keepOutChanged(); // an open legend covers more of the chart than a closed one
   }
 
   const api = {

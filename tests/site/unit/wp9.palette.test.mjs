@@ -293,3 +293,22 @@ test('chart tokens equal section 10.1 for both grounds, with heavier basemap lin
   assert.deepEqual(N.pin, { dot: '#E6E9ED', ring: '#0B0D10', ringWidth: 2 });
   assert.ok(Object.isFrozen(CHART.paper) && Object.isFrozen(CHART.night));
 });
+
+test('legend: every line a lens draws beside its fill has a key, only while the line is on the map (all six lenses, contours on and off)', async () => {
+  const { legendModel } = await load('ui/maplegend.js');
+  const model = (lens, overlays = {}) => legendModel({ lens, ground: 'paper', theme: 'dark', overlays }, null);
+  const rows = (lens, on) => model(lens, { contours: on }).lines.map((l) => l.text);
+  const want = { // [lens, the key of its own line, the key of the lines Height contours turns off]
+    z: [null, /564 = 5,640 m, every 60 m/], j: [/36 m\/s.*46, 57 and 67/, /500 hPa surface, every 60 m/], s: [null, /20 = 1020 hPa, every 4 hPa/],
+    a: [null, /564 = 5,640 m, every 120 m/], r: [null, /every 250 kg\/m\/s/], c: [/dam of spread/, /500 hPa surface, every 60 m/] };
+  for (const [lens, [own, ctx]] of Object.entries(want)) {
+    const on = rows(lens, true), off = rows(lens, false);
+    assert.equal(on.length, own ? 2 : 1, lens + ' on: ' + on); assert.equal(off.length, own ? 1 : 0, lens + ' off: ' + off);
+    if (own) { assert.match(on[0], own); assert.match(off[0], own); }
+    assert.match(on.at(-1), ctx);
+  }
+  assert.match(model('s').spec.centres, /H high.*L low/);
+  assert.equal(model('j').lines[0].line, 'isotach', 'the 36 m/s swatch takes the line\'s own green');
+  assert.equal(model('r').ticks.at(-1).edge, 'end', 'the last river label leans back inside the card');
+  assert.ok(model('s').ticks.every((t) => !t.edge), 'the inset rain bar needs no lean');
+});

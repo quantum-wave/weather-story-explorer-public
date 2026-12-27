@@ -1,0 +1,11 @@
+{
+ "id": "n24-rotate",
+ "file": "site/js/render/view.js",
+ "find": "export const NH_TILT_MAX = 60;",
+ "replace": "export const NH_TILT_MAX = 80;",
+ "checks": [
+  "unit:tests/site/unit/n24.rotate.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The hemisphere tilts past 30N, where its data ends."
+}

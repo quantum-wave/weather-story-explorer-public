@@ -19,13 +19,8 @@ const NAME = 'Zzyx Testperson';
 const PORTLAND = { id: 5746545, name: 'Portland', lat: 45.52, lon: -122.68, admin: 'OR', cc: 'US' };
 const rectOf = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; })()`;
 const press = (page, vp, sel) => (vp.phone ? inp.tap(page, sel) : inp.click(page, sel));
-/** Resolves when the start card has held still for 10 frames (the stage resizes as the Home panel finishes loading, and the card is
- *  centred on it); returns how far it moved meanwhile, in px, so a moving card is visible in the log. */
-const still = (page) => page.eval(`new Promise((done) => { let last = null, n = 0, moved = 0; const f = () => { const e = document.getElementById('brief-start');
-  if (!e) return done(-1); const r = e.getBoundingClientRect(); if (last) moved += Math.abs(r.left - last.left) + Math.abs(r.top - last.top);
-  n = last && r.left === last.left && r.top === last.top ? n + 1 : 0; last = r; if (n >= 10) done(moved); else requestAnimationFrame(f); }; requestAnimationFrame(f); })`);
 async function pressPlay(page, vp, sel = '#brief-start [data-act="play"]') {
-  const moved = await still(page);
+  const moved = await inp.still(page, '#brief-start'); // the stage resizes as the Home panel finishes loading, and the card is centred on it
   if (moved > 0) console.error(`[S-BRIEF-LINK] ${vp.name}: the start card moved ${Math.round(moved)} px before it settled`);
   await press(page, vp, sel);
 }
@@ -64,10 +59,14 @@ export async function run({ page, baseUrl, assert, fixture }) {
     assert.equal(title, `Portland · a ${secs}-second briefing`, T('the start card names the place and the length'));
     const kicker = await page.eval(`(document.querySelector('#brief-start .brief-start-kicker') || {}).textContent || ''`);
     if (!live) assert.ok(kicker.length > 0, T('data that is not live: the start card carries the sample label'));
+    await inp.still(page, '#timeline'); await inp.still(page, '#brief-start'); // the resting sheet has reached its height
     const card = await page.eval(rectOf('#brief-start')), stage = await page.eval(rectOf('#stage'));
-    const cx = (card.l + card.r) / 2, cy = (card.t + card.b) / 2, sx = (stage.l + stage.r) / 2, sy = (stage.t + stage.b) / 2;
+    // on the phone the timeline and the sheet stand on the stage: the chart is what they leave
+    const tl = await page.eval(rectOf('#timeline'));
+    const cx = (card.l + card.r) / 2, cy = (card.t + card.b) / 2, sx = (stage.l + stage.r) / 2, sy = (stage.t + (vp.phone ? tl.t : stage.b)) / 2;
     assert.ok(Math.abs(cx - sx) <= 2 && Math.abs(cy - sy) <= 2, T(`the start card is centred on the chart: (${cx},${cy}) vs (${sx},${sy})`));
-    assert.ok(card.l >= stage.l && card.r <= stage.r && card.t >= stage.t && card.b <= stage.b, T('the start card is inside the chart'));
+    assert.ok(card.l >= stage.l && card.r <= stage.r && card.t >= stage.t && card.b <= (vp.phone ? tl.t : stage.b), T('the start card is inside the chart, above the sheet and the timeline'));
+    assert.ok(await page.eval(`[...document.querySelectorAll('#brief-start button')].every((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && b.contains(t); })`), T('both its buttons are on top'));
     const play = await page.eval(rectOf('#brief-start [data-act="play"]'));
     assert.ok(play.h >= 44 - 0.5, T('Play is at least 44 px tall: ' + play.h));
     assert.equal(await page.eval(`document.querySelectorAll('#brief-start button[data-act="play"]').length`), 1, T('one Play button'));
@@ -113,6 +112,39 @@ export async function run({ page, baseUrl, assert, fixture }) {
     assert.ok(!/zzyx|testperson|pin|-brief$/i.test(L), T('a person focus never gives a brief link or a name: ' + L));
     await inp.click(page, '#brief-card [data-act="close"]');
     await page.waitFor(`!document.getElementById('brief-card')`, { timeout: 8000 });
+
+    // ---------- a trip focused: its link names the city alone, never the trip ----------
+    const LABEL = 'Zzyx surprise party';
+    const tid = await page.eval(`(() => { const d = new Date(__wse.data.validTime(24).getTime()), p = (n) => String(n).padStart(2, '0'), iso = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      __wse.pins.addTrip({ label: ${JSON.stringify(LABEL)}, city: { ...__wse.pins.home(), ...${JSON.stringify(PORTLAND)} }, start: iso, end: iso });
+      return __wse.pins.trips().find((t) => t.label === ${JSON.stringify(LABEL)}).id; })()`);
+    await page.eval(`__wse.store.set({ focus: __wse.pins.focusOf(${JSON.stringify(tid)}) })`);
+    const TL = await page.eval(`(async () => (await import(new URL('js/links.js', document.baseURI).href)).formatHash(__wse.store.get(), { brief: true }))()`);
+    assert.match(TL, /^#[a-z]{2}-[a-z0-9]+-\d{10}-c5746545-brief$/, T('a focused trip gives a brief link to its city, with no word of the trip: ' + TL));
+
+    // ---------- the start card keeps its words true to the focus, and Escape is 'Not now' ----------
+    await open(page, baseUrl, vp, hash);
+    await page.waitFor(`!!document.getElementById('brief-start')`, { timeout: 20000 });
+    await page.eval(`__wse.store.set({ focus: { kind: 'place', placeRef: 'c2988507', lat: 48.8534, lon: 2.3488, label: 'Paris' } })`);
+    await page.waitFor(`/^Paris · a \\d+-second briefing$/.test(document.querySelector('#brief-start .brief-start-title').textContent)`, { timeout: 15000 });
+    assert.equal(await page.eval(`document.getElementById(document.getElementById('brief-start').getAttribute('aria-labelledby')).textContent`), await page.eval(`document.querySelector('.brief-start-title').textContent`), T('the card is named by its title'));
+    // a menu open above the card has the first Escape
+    await press(page, vp, vp.phone ? '#btn-more' : '#btn-display');
+    await page.waitFor(`!document.getElementById('display-menu').hidden`, { timeout: 5000 });
+    await inp.key(page, null, 'Escape');
+    await page.waitFor(`document.getElementById('display-menu').hidden`, { timeout: 5000 });
+    assert.ok(await page.eval(`!!document.getElementById('brief-start')`), T('Escape closes the menu above the start card, not the card'));
+    await inp.key(page, null, 'Escape');
+    await page.waitFor(`!document.getElementById('brief-start')`, { timeout: 5000 });
+    assert.equal(await page.eval(`!!__wse.ui.brief.isOpen()`), false, T('Escape closes the start card and plays nothing'));
+
+    // ---------- a briefing opened past the card takes its place ----------
+    await open(page, baseUrl, vp, hash);
+    await page.waitFor(`!!document.getElementById('brief-start')`, { timeout: 20000 });
+    await page.eval(`__wse.ui.brief.open()`);
+    await page.waitFor(`!!document.getElementById('brief-card')`, { timeout: 20000 });
+    assert.equal(await page.eval(`!!document.getElementById('brief-start')`), false, T('the start card is gone once a briefing is open'));
+    await page.eval(`__wse.ui.brief.close()`);
 
     // ---------- a link whose time is not in the run: the notice, and the start card still offers the briefing ----------
     const off = hash.replace(/-\d{10}-/, '-2020010112-');

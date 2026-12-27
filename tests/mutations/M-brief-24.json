@@ -1,0 +1,11 @@
+{
+  "id": "brief-24",
+  "file": "site/js/brief/pill.js",
+  "find": "text.prepend(isNewEl)",
+  "replace": "text.before(isNewEl)",
+  "checks": [
+    "S-BRIEF-CARD"
+  ],
+  "expect": "killed",
+  "note": "New stands in a column of its own, away from its phrase when the button wraps. S-BRIEF-CARD at 320 px must fail."
+}

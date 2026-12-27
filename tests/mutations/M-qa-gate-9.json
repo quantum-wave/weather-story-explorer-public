@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-9",
+ "file": "tests/visual/lib/layout-assert.mjs",
+ "find": "return r.right > c.right + 1 && it.own.r <= c.right + 1;",
+ "replace": "return false;",
+ "checks": [
+  "unit:tests/visual/lib/selftest.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 layout slack: nowrap text that fits its clipping box by a hair passes assertion 4 again. Killed by the selftest's nowrap known-positive."
+}

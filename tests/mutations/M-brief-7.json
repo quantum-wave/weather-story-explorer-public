@@ -1,8 +1,8 @@
 {
   "id": "brief-7",
   "file": "site/js/brief/card.js",
-  "find": "if (!s || HIDDEN_CHAPTERS.has(beat.chapter)) { stamp.hidden = true;",
-  "replace": "if (!s || HIDDEN_CHAPTERS.has(beat.chapter) || beat.chapter === 'people') { stamp.hidden = true;",
+  "find": "const none = !s || HIDDEN_CHAPTERS.has(beat.chapter);",
+  "replace": "const none = !s || HIDDEN_CHAPTERS.has(beat.chapter) || beat.chapter === 'people';",
   "checks": [
     "S-BRIEF-HONEST"
   ],

@@ -1,0 +1,11 @@
+{
+ "id": "n24-anim",
+ "file": "site/js/data/interp.js",
+ "find": "if (dl * dr <= 0) return 0; // a local extreme (or a flat side): the curve levels off at the step\n",
+ "replace": "",
+ "checks": [
+  "unit:tests/site/unit/n24.anim.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "The time blend overshoots a peak: a value between two steps leaves their range."
+}

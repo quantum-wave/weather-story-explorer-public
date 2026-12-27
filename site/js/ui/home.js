@@ -3,11 +3,12 @@
 // loading, load failure); the words come from story/phrases.js, the dataset kinds from data/kind.js.
 // Tapping a card or a day column focuses that place: the clock tweens to the day and the map re-centres. On the phone the
 // sheet never drops to peek for it: from half it stays at half, from full it goes to half (UX-4).
-import { h, clear } from './dom.js';
+import { h, clear, dated, heldDates } from './dom.js';
+import { fitType } from './typefit.js';
 import { prefs } from './prefs.js';
 import { parseDay, tripDates, weekdayDate, staleHead, rangeReason } from './format.js';
 import { cityLabel, joinKicker, reasonTag } from './focus.js';
-import { isPhone } from './layout.js';
+import { isPhone, isLandscapePhone, phoneQuery } from './layout.js';
 import { pickCity } from './citypicker.js';
 import * as pinsMount from '../pins/mount.js';
 import { mountPins, openEditSheet, showToast } from '../pins/mount.js';
@@ -17,7 +18,7 @@ import { isLive, isMultiCase, isRecorded, staleness, sampleLabel } from '../data
 const MAX_ROWS = 12;
 const DAY_MS = 86400e3;
 const RANGES = [7, 10, 15];
-const SNAPS = ['peek', 'half', 'full'];
+const SAY_MAX = 60; // px: the week's sentence never takes more than two lines of the first type step
 const GENERIC_ERROR = 'Couldn’t load the forecast for this place';
 
 let cssLink = null;
@@ -44,7 +45,14 @@ export function mountHome(app) {
   const secAdd = h('section', { id: 'sec-add' });
   const secPins = h('section', { id: 'sec-pins' });
   const secMore = h('section', { id: 'sec-more' });
-  body.append(notes, secWeek, secTrips, secPeople, secPlaces, secAdd, secPins, secMore);
+  body.append(secWeek, notes, secTrips, secPeople, secPlaces, secAdd, secPins, secMore);
+
+  // The briefing's button (brief/index.js) lives in one of these two: under the week in the panel, or under it in the phone's resting sheet.
+  const weekSlot = h('div', { class: 'play-slot' }), restSlot = h('div', { class: 'play-slot' });
+  // The phone's lead block (and a linked place's, at every width). Its parts stay in the page while their words change, so the keyboard
+  // and a screen reader keep their place on a day or on Play.
+  const lead = { head: h('div', { class: 'lead-head' }), say: h('div', { class: 'lead-say' }), wrap: h('div', { class: 'strip-wrap' }), more: h('div', { class: 'lead-more' }) };
+  lead.frame = h('div', { class: 'strip-frame' }, lead.wrap);
 
   const stories = new Map(); // key -> {place, days, summary, status, activeDay, range, avail}
   let focusKey = null;
@@ -107,20 +115,28 @@ export function mountHome(app) {
     const r = rangeFor(place);
     return story.buildDays(place.lat, place.lon, r.from, r.to, { tz: tzFor(place), anchor: anchorMs(), now: nowMs(), placeName: place.label });
   }
+  /** The ready story's day classes when they are of this place and still start on the place's own current day (a page left open past its midnight moves it), else null. */
+  const readyDays = (pl) => { const st = stories.get(pl.key); return st?.status === 'ready' && story.sameLocalDay(st.anchor, anchorMs(), pl.lon) && st.place.lat === pl.lat && st.place.lon === pl.lon && st.trip?.start === pl.trip?.start && st.trip?.end === pl.trip?.end ? st.days : null; };
   /** The day classes the pin's card shows (its ready story, else the same build), for another view of the same place (the briefing). */
   async function pinDays(id) {
     const p = pins.all().find((x) => String(x.id) === String(id));
     if (!p) return null;
-    const pl = pinPlace(p), st = stories.get(pl.key);
-    if (st?.status === 'ready' && st.place.lat === pl.lat && st.place.lon === pl.lon) return st.days;
-    return placeDays(pl);
+    const pl = pinPlace(p);
+    return readyDays(pl) || placeDays(pl);
+  }
+  /** The same for a trip's card. */
+  async function tripDays(id) {
+    const t = pins.trips().find((x) => String(x.id) === String(id));
+    if (!t) return null;
+    const pl = tripPlace(t);
+    return readyDays(pl) || placeDays(pl);
   }
   async function loadStory(place, { force = false } = {}) {
     let st = stories.get(place.key);
     const same = st && st.place.lat === place.lat && st.place.lon === place.lon && st.trip?.start === place.trip?.start && st.trip?.end === place.trip?.end && (place.kind !== 'home' || st.chosen === chosenRange());
     if (st && st.status !== 'loading' && st.status !== 'error' && !force && same) { st.place = place; return st; }
     if (st?.status === 'loading' && !force && same) return st;
-    st = { place, days: [], summary: '', status: 'loading', activeDay: 0, trip: place.trip && { ...place.trip }, range: 7, avail: 0, chosen: chosenRange() };
+    st = { place, days: [], summary: '', status: 'loading', activeDay: 0, trip: place.trip && { ...place.trip }, range: 7, avail: 0, chosen: chosenRange(), anchor: anchorMs() };
     stories.set(place.key, st);
     try {
       const opts = { tz: tzFor(place), anchor: anchorMs(), now: nowMs(), placeName: place.label };
@@ -186,7 +202,7 @@ export function mountHome(app) {
         clock.tweenTo(target, 500);
         bus.emit('story:scrub', { t: target, lat: place.lat, lon: place.lon });
       }
-      // Tapping a day never takes away the panel in use: from full the sheet goes to half, from half it stays, never to peek.
+      // Tapping a day never takes away the panel in use: from full the sheet goes to half (where the screen has one), from half it stays, never to peek.
       if (isPhone() && !keepSheet && layout.snap() === 'full') layout.setSnap('half');
     }
     const isPin = (k) => k && k.startsWith('pin:');
@@ -214,13 +230,9 @@ export function mountHome(app) {
 
   // ---------- day tables ----------
   // Each card's days are a table of columns (story/daytable.js): the day, an icon, high and low, rain, how sure. The table
-  // keeps the card's 16 px gutter on the phone. When every day fits at MIN_COL (56 px) the columns share the width; when
-  // they do not (a 390 px phone shows five; on the desktop panel's default width range 7 fits and ranges 10 and 15 show
-  // seven) the table scrolls sideways inside its wrapper and comes to rest on whole columns. The selected day is scrolled into view.
-  const measure = () => {
-    const w = body.clientWidth || 380;
-    return Math.max(240, Math.floor(isPhone() ? w - 32 : w - 32 - 34));
-  };
+  // keeps the card's gutter. A week shares the width, seven columns at MIN_COL (44 px) or wider on a phone from 340 px up and on the
+  // desktop panel; a longer range, or a narrower screen, scrolls: the table scrolls sideways inside its wrapper and comes to rest on whole columns. The selected day is scrolled into view.
+  const measure = () => Math.max(200, Math.floor((body.clientWidth || 380) - (isPhone() ? 32 : 48)));
   const units = () => (store.get().units === 'us' ? 'us' : 'metric');
   function stripFor(st, width) {
     return story.dayTable(st.days, st.days.series, {
@@ -234,6 +246,7 @@ export function mountHome(app) {
     const focused = wrap.contains(document.activeElement) ? document.activeElement.closest?.('.strip-day')?.dataset.day : undefined;
     clear(wrap);
     const table = stripFor(st, wrap.clientWidth || measure());
+    painted.set(wrap, wrap.clientWidth);
     wrap.classList.toggle('dt-scroll', table.classList.contains('dt-scrolls'));
     wrap.append(table);
     wrap.scrollLeft = keep; // a repaint keeps the reader's scroll position
@@ -263,6 +276,31 @@ export function mountHome(app) {
       all[j].focus();
     });
   }
+  // a table painted while its block was hidden (the sheet at another snap) is laid out again when it gets its width
+  const painted = new WeakMap();
+  const stripRO = new ResizeObserver((list) => {
+    for (const { target: w } of list) {
+      const st = stories.get(w === lead.wrap ? focusKey : w.closest('.card')?.dataset.key);
+      if (st?.status === 'ready' && w.clientWidth && w.clientWidth !== painted.get(w)) paintStrip(w, st, { reveal: true });
+    }
+  });
+  /** A day table's presses, keys and bands, for the place `of()` names. */
+  function wireStrip(wrap, of) {
+    stripRO.observe(wrap);
+    const pick = (d) => focusPlace(of(), { t: parseFloat(d.dataset.t), day: +d.dataset.day });
+    wrap.addEventListener('click', (e) => { const d = e.target.closest?.('.strip-day'); if (d) pick(d); });
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const d = e.target.closest?.('.strip-day');
+      if (d) { e.preventDefault(); pick(d); }
+    });
+    armTableKeys(wrap);
+    // a band's words hide where too little of the band shows to hold them (story/daytable.js fitBands)
+    let bandsRaf = 0;
+    wrap.addEventListener('scroll', () => {
+      if (!bandsRaf) bandsRaf = requestAnimationFrame(() => { bandsRaf = 0; const t = wrap.querySelector('.daytable'); if (t) story.fitBands(t); });
+    }, { passive: true });
+  }
   /**
    * A vertical finger drag that starts on a strip behaves like a drag on the panel body (spec 4.6): it scrolls the panel
    * when the panel can scroll that way, and moves the sheet one step only at the scroll edge (finger down with the body at
@@ -289,8 +327,7 @@ export function mountHome(app) {
     }, { passive: false });
     wrap.addEventListener('touchend', () => {
       if (g?.mode === 'sheet' && Math.abs(g.dy) >= 24) {
-        const i = SNAPS.indexOf(layout.snap());
-        layout.setSnap(SNAPS[Math.min(2, Math.max(0, i + (g.dy < 0 ? 1 : -1)))]);
+        layout.step(g.dy < 0 ? 1 : -1);
       }
       g = null;
     });
@@ -298,11 +335,11 @@ export function mountHome(app) {
   }
 
   // ---------- cards ----------
-  function card(place, { kicker, when, note, tooFar, strip = true, week = false } = {}) {
+  function card(place, { kicker, when, tooFar, strip = true } = {}) {
     const st = stories.get(place.key);
     const el = h('article', { class: 'card', 'data-key': place.key });
     const head = h('button', { type: 'button', class: 'card-head', onclick: () => focusPlace(place) },
-      h('div', { class: 'kicker' }, h('span', { class: 'kicker-text', text: kicker ?? place.label }), when ? h('span', { class: 'when', text: when }) : null));
+      h('div', { class: 'kicker lead-names' }, h('span', { class: 'kicker-text', text: kicker ?? place.label }), when ? h('span', { class: 'when', text: when }) : null));
     el.append(head);
     if (tooFar) { head.append(h('p', { class: 'summary muted', text: tooFar })); return el; }
     if (!st || st.status === 'loading') {
@@ -325,37 +362,17 @@ export function mountHome(app) {
     // with a day table the card reads kicker, table, then the sentence under it (the table is what the eye goes to first);
     // the sentence block focuses the place on a tap like the head (the head button is the keyboard route)
     const words = strip ? h('div', { class: 'card-words', onclick: () => focusPlace(place) }) : head;
-    words.append(h('p', { class: 'summary', text: st.summary }));
+    words.append(h('p', { class: 'summary' }, dated(st.summary)));
     if (st.confidence) words.append(h('p', { class: 'confidence', text: st.confidence }));
     const src = sourceLabel();
     if (src) words.append(h('p', { class: 'sample-tag', text: src }));
-    if (note) words.append(h('p', { class: 'card-note', text: note }));
     if (!strip) return el;
     const wrap = h('div', { class: 'strip-wrap' });
     const frame = h('div', { class: 'strip-frame' }, wrap);
     paintStrip(wrap, st);
-    wrap.addEventListener('click', (e) => {
-      const d = e.target.closest?.('.strip-day');
-      if (d) focusPlace(place, { t: parseFloat(d.dataset.t), day: +d.dataset.day });
-    });
-    wrap.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const t = e.target.closest?.('.strip-day');
-      if (t) { e.preventDefault(); focusPlace(place, { t: parseFloat(t.dataset.t), day: +t.dataset.day }); }
-    });
-    armTableKeys(wrap);
-    // a band's words hide where too little of the band shows to hold them (story/daytable.js fitBands)
-    let bandsRaf = 0;
-    wrap.addEventListener('scroll', () => {
-      if (!bandsRaf) bandsRaf = requestAnimationFrame(() => { bandsRaf = 0; const t = wrap.querySelector('.daytable'); if (t) story.fitBands(t); });
-    }, { passive: true });
+    wireStrip(wrap, () => place);
     armStripDrag(wrap);
     el.append(frame, words);
-    if (week) {
-      const cov = st.days.coverage || {};
-      if (cov.withData < 3) el.append(h('p', { class: 'card-note coverage-note', text: story.coverageNote(cov) }));
-      else if (cov.kind === 'live' && cov.withData < cov.requested) el.append(h('p', { class: 'card-note end-cell', text: sentence(story.laterDaysNote(cov)) }));
-    }
     if (st.days[st.activeDay] && focusKey === place.key) el.append(h('p', { class: 'dayline', text: dayLineFor(st, st.activeDay) }));
     return el;
   }
@@ -379,20 +396,76 @@ export function mountHome(app) {
         h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', id: 'friend-add-city', text: 'Add your city', onclick: chooseHome }))));
       return;
     }
-    const pl = homePlace();
-    const st = stories.get('home');
-    const a = anchorMs();
+    const pl = homePlace(), st = stories.get('home'), phone = isPhone(), ready = st?.status === 'ready';
+    const el = h('article', { class: 'card week-card', 'data-key': 'home' });
     const change = h('button', { type: 'button', class: 'link-btn change-btn', text: 'Change', 'aria-label': 'Change your home city', onclick: chooseHome });
-    const ready = st && st.status === 'ready';
-    const title = ready ? story.weekTitle(st.days.coverage, { range: st.range }) : 'Your week';
-    secWeek.append(head(title, change));
+    // One order on both: the name, the sentence, the week, Play, then what stands behind them. The phone keeps the home city and the range
+    // below Play, out of the resting sheet; the desktop panel has the room for them at the top.
+    const names = leadNames(pl.city.name, weekdayDate(new Date(anchorMs()), { year: isMultiCase(mf()) }), () => focusPlace(pl));
+    el.append(h('div', { class: 'lead-head' }, names, phone ? null : change));
+    const pick = () => {
+      const row = h('div', { class: 'week-pick' }, h('p', { class: 'sec-title', text: ready ? story.weekTitle(st.days.coverage, { range: st.range }) : 'Your week' }), phone ? change : null, ready ? rangeControl(st) : null);
+      const state = ready ? staleness(mf(), nowMs()) : '', stale = ready && isLive(mf()) ? staleHead(mf(), nowMs(), state) : '';
+      return [row, stale ? h('p', { class: `sec-note stale-head ${state}`, text: stale }) : null].filter(Boolean);
+    };
+    const say = h('div', { class: 'lead-say' });
+    sayInto(say, st);
+    el.append(say);
+    if (!phone) el.append(...pick());
+    const frame = h('div', { class: 'strip-frame' }), wrap = h('div', { class: 'strip-wrap' });
+    frame.append(wrap); el.append(frame, weekSlot);
+    el.classList.toggle('is-loading', !st || st.status === 'loading');
+    if (!st || st.status === 'loading') wrap.append(h('div', { class: 'skeleton' }));
+    else if (st.status === 'error') wrap.replaceWith(h('button', { type: 'button', class: 'btn retry-btn', text: 'Retry', onclick: async () => { await loadStory(pl, { force: true }); refreshAll(); } }));
+    else if (st.status === 'none') frame.remove();
+    else { wireStrip(wrap, () => pl); armStripDrag(wrap); say.addEventListener('click', () => focusPlace(pl)); }
+    const rest = h('div', { class: 'card-rest' });
+    if (phone) rest.append(...pick());
     if (ready) {
-      const state = staleness(mf(), nowMs());
-      const stale = isLive(mf()) ? staleHead(mf(), nowMs(), state) : '';
-      if (stale) secWeek.append(h('p', { class: `sec-note stale-head ${state}`, text: stale }));
-      secWeek.append(rangeControl(st));
+      const cov = st.days.coverage || {};
+      if (cov.withData < 3) rest.append(h('p', { class: 'card-note coverage-note', text: story.coverageNote(cov) }));
+      else if (cov.kind === 'live' && cov.withData < cov.requested) rest.append(h('p', { class: 'card-note end-cell', text: sentence(story.laterDaysNote(cov)) }));
+      if (st.confidence) rest.append(h('p', { class: 'confidence', text: st.confidence }));
     }
-    secWeek.append(card(pl, { kicker: pl.label, when: weekdayDate(new Date(a), { year: isMultiCase(mf()) }), week: true }));
+    const src = ready || st?.status === 'none' ? sourceLabel() : '';
+    if (src) rest.append(h('p', { class: 'sample-tag', text: src }));
+    if (ready && st.days[st.activeDay] && focusKey === 'home') rest.append(h('p', { class: 'dayline', text: dayLineFor(st, st.activeDay) }));
+    el.append(rest);
+    const held = weekSlot.contains(document.activeElement) ? document.activeElement : null;
+    secWeek.append(el);
+    held?.focus({ preventScroll: true });
+    if (ready) paintStrip(wrap, st);
+    fitSay(say);
+  }
+  /** The bold name and its quiet companion (the date). With `onpick` the name is a button that shows the place on the map. */
+  function leadNames(name, when, onpick) {
+    const words = [h('span', { class: 'kicker-text', text: name }), when ? [' ', h('span', { class: 'when', text: when })] : null];
+    return h('h2', { class: 'lead-names' }, onpick ? h('button', { type: 'button', class: 'card-head', onclick: onpick }, words) : words);
+  }
+  /** The place's sentence, or what stands in for it while it loads, when it failed, and when the run holds nothing for it. */
+  function sayInto(el, st) {
+    clear(el);
+    if (!st || st.status === 'loading') { el.append(h('div', { class: 'skeleton line' }), h('div', { class: 'skeleton line', style: { width: '70%' } })); return; }
+    if (st.status === 'ready') el.append(h('p', { class: 'summary', text: heldDates(st.summary) }));
+    else el.append(h('p', { class: 'summary muted', text: st.status === 'error' ? GENERIC_ERROR : EMPTY.noStory }));
+  }
+  /** The date stands beside the name when both fit on one line; otherwise only a screen reader has it (the map shows it too). */
+  function fitName(head) {
+    const name = head?.querySelector('.kicker-text'), when = head?.querySelector('.when');
+    if (!name || !when || !head.clientWidth) return;
+    when.classList.remove('sr-only');
+    when.classList.toggle('sr-only', when.offsetTop > name.offsetTop + 10);
+  }
+  /** The sentence takes the first type step at which it is at most two lines of the largest. */
+  const sayFit = new WeakMap(); // what each sentence was last fitted for: its width and its words
+  const sayKey = (el) => `${el.clientWidth}|${el.textContent}`;
+  const sayRO = new ResizeObserver((list) => { for (const e of list) if (sayFit.get(e.target) !== sayKey(e.target)) fitSay(e.target); });
+  function fitSay(el) {
+    const p = el.querySelector('.summary');
+    if (!sayFit.has(el)) sayRO.observe(el);
+    sayFit.set(el, sayKey(el));
+    fitName(el.previousElementSibling);
+    if (p && el.clientWidth) fitType(el, () => p.offsetHeight > SAY_MAX, 5); // hidden: it is fitted when it gets a width
   }
   /** 7 days · 10 · 15, bound to store.range. A range the data cannot fill is disabled with its reason in words. */
   function rangeControl(st) {
@@ -572,32 +645,33 @@ export function mountHome(app) {
         h('p', { text: 'This is model output, not an official forecast.' })));
   }
 
-  // ---------- focus card (phone peek) ----------
+  // ---------- the phone's lead block: what the resting sheet shows, and a linked place's block at every width ----------
   function paintFocus() {
-    clear(focusEl);
     const homeEl = document.getElementById('home');
     homeEl.dataset.focus = focusKey === 'link' ? 'link' : '';
-    // the focus block is hidden at half and full when the same place's card is the first card below it (UX-19)
+    // above the resting height the week below repeats this block's words, so of the two only the name stays here (UX-19)
     homeEl.dataset.dup = focusKey === 'home' ? '1' : '';
     const f = store.get().focus;
     const st = focusKey && stories.get(focusKey);
     if (!f) return;
-    const kick = st && ['person', 'place', 'trip'].includes(st.place.kind) ? joinKicker(st.place.title, f.label) : f.label;
-    focusEl.append(h('div', { class: 'kicker' }, h('span', { text: kick })));
-    if (!st || st.status === 'loading') { focusEl.append(h('div', { class: 'skeleton line' }), h('div', { class: 'skeleton line', style: { width: '60%' } })); return; }
-    if (st.status === 'error') { focusEl.append(h('p', { class: 'summary muted', text: GENERIC_ERROR })); return; }
-    if (st.status === 'none') {
-      focusEl.append(h('p', { class: 'summary muted', text: EMPTY.noStory }));
-      const none = sourceLabel();
-      if (none) focusEl.append(h('p', { class: 'sample-tag', text: none }));
-      return;
-    }
-    focusEl.append(h('p', { class: 'summary', text: st.summary }));
-    const src = sourceLabel();
-    if (src) focusEl.append(h('p', { class: 'sample-tag', text: src }));
-    const dl = dayLineFor(st, st.activeDay);
-    if (dl) focusEl.append(h('p', { class: 'dayline', text: dl }));
+    if (lead.head.parentNode !== focusEl) focusEl.replaceChildren(lead.head, lead.say, lead.frame, restSlot, lead.more);
+    const name = !st ? f.label : st.place.kind === 'home' ? st.place.city.name : ['person', 'place', 'trip'].includes(st.place.kind) && st.place.key !== 'link' ? joinKicker(st.place.title, f.label) : f.label;
+    lead.head.replaceChildren(leadNames(name, weekdayDate(new Date(anchorMs()), { year: isMultiCase(mf()) })));
+    sayInto(lead.say, st);
+    const ready = st?.status === 'ready';
+    clear(lead.more);
+    const loading = !st || st.status === 'loading';
+    lead.frame.hidden = !ready && !loading;
+    delete focusEl.dataset.rest; // painted whole; a short phone's resting step follows once it is measured (layout.js measurePeek)
+    if (ready) paintStrip(lead.wrap, st, { reveal: true }); else { clear(lead.wrap); if (loading) lead.wrap.append(h('div', { class: 'skeleton' })); }
+    const src = ready || st?.status === 'none' ? sourceLabel() : '', dl = ready ? dayLineFor(st, st.activeDay) : '';
+    if (src) lead.more.append(h('p', { class: 'sample-tag', text: src }));
+    if (dl) lead.more.append(h('p', { class: 'dayline', text: dl }));
+    fitSay(lead.say);
   }
+  wireStrip(lead.wrap, () => stories.get(focusKey)?.place || homePlace());
+  /** Where the briefing's button stands now: under the resting sheet's week on the phone, under the panel's week elsewhere, under a linked place's own. */
+  const playSlot = () => (focusKey === 'link' || (isPhone() && !isLandscapePhone() && layout.snap() === 'peek') ? restSlot : weekSlot);
   function paintActive() {
     for (const el of body.querySelectorAll('.card')) el.classList.toggle('active', el.dataset.key === focusKey);
     // keep the day line and strip highlight of the active card current
@@ -607,7 +681,7 @@ export function mountHome(app) {
     const wrap = el.querySelector('.strip-wrap');
     if (wrap) paintStrip(wrap, st, { reveal: true });
     let dl = el.querySelector('.dayline');
-    if (!dl) { dl = h('p', { class: 'dayline' }); el.append(dl); }
+    if (!dl) { dl = h('p', { class: 'dayline' }); (el.querySelector('.card-rest') || el).append(dl); }
     dl.textContent = dayLineFor(st, st.activeDay);
   }
 
@@ -627,6 +701,7 @@ export function mountHome(app) {
   });
 
   function refreshStrips() {
+    if (focusKey) paintFocus();
     for (const el of body.querySelectorAll('.card')) {
       const st = stories.get(el.dataset.key);
       const wrap = el.querySelector('.strip-wrap');
@@ -634,6 +709,8 @@ export function mountHome(app) {
     }
   }
   new ResizeObserver(() => { const w = measure(); if (ready && Math.abs(w - stripWidth) > 6) { stripWidth = w; refreshStrips(); } }).observe(body);
+
+  phoneQuery.addEventListener('change', () => { renderWeek(); paintFocus(); paintActive(); }); // the two widths order the week block differently
 
   // ---------- quick add field ----------
   // WP5 owns the field, the toast, the edit sheet and the backup/copy/CSV cards; this shell only hosts them.
@@ -684,15 +761,19 @@ export function mountHome(app) {
     async start() {
       stripWidth = measure();
       renderAll();
+      if (isPhone() && !focusEl.firstChild) { // the resting sheet's bars, under the row that "Show more" lies over, until the place's own words
+        sayInto(lead.say, null); lead.wrap.append(h('div', { class: 'skeleton' }));
+        focusEl.append(lead.head, lead.say, lead.frame, restSlot, lead.more);
+      }
       await refresh();
       ready = true;
       if (!store.get().focus) await focusPlace(homePlace(), { quiet: true }).catch(() => {});
       return true;
     },
-    focusPlace, refresh, renderAll, loadStory, pinDays,
+    focusPlace, refresh, renderAll, loadStory, pinDays, tripDays,
     /** A place from a link (a friend's view): focus without a card of its own. */
     focusCity(city, opts = {}) { return focusPlace(placeOf('place', 'link', city, { key: 'link', title: cityLabel(city) }), opts); },
-    stories, quick, pinsUi,
+    stories, quick, pinsUi, playSlot,
     focusKey: () => focusKey,
     /** The day line of the focused place at the clock's day: the card's own string (the guide's "For you" reads it here). */
     dayLine() { const st = focusKey && stories.get(focusKey); return st?.status === 'ready' ? dayLineFor(st, st.activeDay) : ''; },

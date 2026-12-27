@@ -2,7 +2,7 @@
    tools row and under every control (z-index 4: the tools row is 5, the legend and the Briefing pill 6). Ink on Paper, light on Night,
    each with a soft halo in the ground's own colour so it reads over any lens's fill. It fades out while anything overlaps it. */
 .map-stamp {
-  --stamp-ink: rgba(28, 32, 36, .62); --stamp-halo: rgba(249, 246, 242, .85);
+  --stamp-ink: rgba(28, 32, 36, .62); --stamp-halo: rgba(249, 246, 242, .85); --stamp-hour-ink: rgba(28, 32, 36, .92); --stamp-hour-halo: rgb(249, 246, 242);
   position: absolute; z-index: 4; top: 72px; left: 16px; max-width: calc(100% - 32px);
   display: flex; flex-direction: column; align-items: flex-start; gap: 0;
   pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -10,9 +10,11 @@
   text-shadow: 0 0 2px var(--stamp-halo), 0 0 8px var(--stamp-halo), 0 0 16px var(--stamp-halo);
   transition: opacity 160ms ease;
 }
-.map-stamp[data-ground="night"] { --stamp-ink: rgba(244, 241, 234, .66); --stamp-halo: rgba(8, 11, 14, .8); }
+.map-stamp[data-ground="night"] { --stamp-ink: rgba(244, 241, 234, .66); --stamp-halo: rgba(8, 11, 14, .8); --stamp-hour-ink: rgba(244, 241, 234, .94); --stamp-hour-halo: rgb(8, 11, 14); }
 .map-stamp-day { font-weight: 600; font-size: 40px; line-height: 44px; letter-spacing: -.01em; }
-.map-stamp-hour { font-weight: 500; font-size: 22px; line-height: 28px; }
+/* the hour is small enough for a coastline or a height line to break its letters: near-solid ink, and a stacked halo that covers the line behind them */
+.map-stamp-hour { font-weight: 600; font-size: 22px; line-height: 28px; color: var(--stamp-hour-ink);
+  text-shadow: 0 0 2px var(--stamp-hour-halo), 0 0 3px var(--stamp-hour-halo), 0 0 3px var(--stamp-hour-halo), 0 0 4px var(--stamp-hour-halo), 0 0 5px var(--stamp-hour-halo), 0 0 6px var(--stamp-hour-halo), 0 0 10px var(--stamp-halo); }
 .map-stamp[data-yield] { opacity: 0; }
 
 /* phone (and a landscape touch phone): smaller letters, the same corner */

@@ -1,0 +1,11 @@
+{
+  "id": "lens-c-9",
+  "file": "site/js/lenses/surface.js",
+  "find": "if (Math.abs(lat) < minLat || highGround(lon, lat)) continue;",
+  "replace": "if (Math.abs(lat) < minLat) continue;",
+  "checks": [
+    "unit:wp15.lenses-c.test.mjs"
+  ],
+  "expect": "killed",
+  "note": "D10: no H or L over high ground, where sea-level pressure is reduced over terrain. The mutant drops the terrain rule."
+}

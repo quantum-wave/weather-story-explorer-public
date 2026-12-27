@@ -18,7 +18,7 @@ export { dayTable, cellsFor, fitNames, fitBands } from './daytable.js';
 
 export { reasonPhrase, tripState, tripLine, weekTitle, coverageNote, laterDaysNote, daysOfData, summaryConfidence } from './phrases.js';
 export { zones, zoneAt, signalAt, confidenceAt, CAPTIONS, NO_CLEAR_SIGNAL } from './confidence.js';
-export { dayLabel, offsetMinutes } from './localday.js';
+export { dayLabel, offsetMinutes, sameLocalDay } from './localday.js';
 
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;

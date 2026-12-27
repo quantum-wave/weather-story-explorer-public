@@ -1,0 +1,11 @@
+{
+  "id": "shell-8",
+  "file": "site/js/ui/layout.js",
+  "find": "const HALF_GAP = 48;",
+  "replace": "const HALF_GAP = 0;",
+  "checks": [
+    "S-HOME"
+  ],
+  "expect": "killed",
+  "note": "Half stands no higher than a tall resting sheet (a live run), so a drag up opens nothing. S-HOME's 48 px assertion must fail."
+}

@@ -13,10 +13,10 @@ import { GEO } from './firstpaint-geo.js';
 
 const MAX_DPR = 2; // as render/index.js
 const SF = [-122.42, 37.77], ANCHOR = [-150, 60]; // two places whose unit positions GEO carries, to compare with the renderer
-// As ui/layout.js: the phone's one row of map tools (60 px), and the peek sheet. layout.js sizes the peek to the focus card (at most
-// 180 px), which first paint cannot measure before the data arrives: 132 px is that peek on the default sample at 360-390 px wide
-// (measured after W3-04), so the booted chart does not jump there. S-STATUS fails when the two fits differ by more than 2 px.
-const VIEW_ROW_H = 60, PEEK_H = 132;
+// As ui/layout.js: the phone's one row of map tools (60 px), and the peek sheet. layout.js sizes the peek to the focus card, which
+// first paint cannot measure before the data arrives: shell.css's first --sheet-h stands for it, 297 px on a tall phone (that peek on the
+// recorded forecast at 360-390 px wide, so the booted chart does not jump there). S-STATUS fails when the two fits differ by more than 2 px.
+const VIEW_ROW_H = 60, PEEK_H = 297;
 // The scrubber's height once it has mounted (measured on the synthetic, synthetic-15d and recorded data after W3-08: 56 px docked on the
 // phone sheet at peek, 165 px on the desktop rail, at 360-390 and 1024-1440 px wide). main.js reserves it on #timeline at first paint,
 // so the chart is fitted around the scrubber from the first frame and does not jump when the scrubber arrives. S-STATUS fails when the
@@ -53,8 +53,8 @@ export function fitRegional(W, H, inset = {}, g = GEO) {
 
 /** The edges the renderer reserves on the canvas (ui/layout.js pad()): on the phone the view row and the peek sheet with the scrubber
  *  docked on it; on the desktop nothing (the scrubber is a grid row under the canvas). `timelineH` is #timeline's height. */
-export function firstInset(phone, timelineH = 0) {
-  return phone ? { top: VIEW_ROW_H, bottom: PEEK_H + Math.round(timelineH) } : {};
+export function firstInset(phone, timelineH = 0, peek = PEEK_H) {
+  return phone ? { top: VIEW_ROW_H, bottom: peek + Math.round(timelineH) } : {};
 }
 
 let coastLines = null, gratLines = null;
@@ -72,7 +72,7 @@ export function paintFirst(canvas, { view = 'np', ocean, ground = 'paper', phone
   const W = Math.round(r.width), H = Math.round(r.height);
   if (W < 2 || H < 2) return null;
   const dpr = Math.min(MAX_DPR, Math.max(1, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1));
-  let fit = fitRegional(W, H, firstInset(phone, timelineH));
+  let fit = fitRegional(W, H, firstInset(phone, timelineH, parseFloat(getComputedStyle(canvas).getPropertyValue('--sheet-h')) || PEEK_H));
   const tk = chartTokens(ground);
   coastLines ||= decode(GEO.coast);
   gratLines ||= decode(GEO.graticule);

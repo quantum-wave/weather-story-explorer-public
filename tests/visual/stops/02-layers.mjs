@@ -2,18 +2,15 @@
 // lenses' fields: the lens list as radio rows with their swatch strips, the lenses this run lacks disabled with a data reason only, the
 // overlay switches; then the Jet stream lens chosen by a real press, and the chart and legend following it. Phone: the panel is the
 // one sheet; desktop: a popover under the Layers button. Owner W4-01.
-// gate:false only while the shell's own layout failures stand (see mvpReason); W5-03 fails on any ungated stop.
-import { mustBeVisible } from '../lib/steps.mjs';
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 
 export default {
   id: '02-layers',
   owner: 'W4-01',
-  gate: false,
-  mvpFails: [1],
-  mvpReason: "measured on the page behind the panel, not on the panel: the strip's day cells overlap their initials and labels (desktop). W3-04 and W3-07 own those.",
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls, ['.wse-sheet-root', '*']],
   data: 'synthetic',
-  allowOverlap: [['#map', '*'], ['.wse-sheet-root', '*']], // the full-bleed canvas lies under the popover; the sheet is above the whole page by design
   async run(page, inp, { snap }) {
     await inp.activate('#btn-layers');
     await page.waitFor(`document.getElementById('btn-layers').getAttribute('aria-expanded') === 'true'`, { timeout: 5000 });

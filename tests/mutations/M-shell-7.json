@@ -1,0 +1,11 @@
+{
+  "id": "shell-7",
+  "file": "site/js/ui/header.js",
+  "find": "const FIT_SLACK = 4;",
+  "replace": "const FIT_SLACK = 0;",
+  "checks": [
+    "S-SHELL"
+  ],
+  "expect": "killed",
+  "note": "The header chip's line may fit with nothing to spare, so a run at 12 pm sits against its clipper. S-SHELL's walk over 24 run hours must fail."
+}

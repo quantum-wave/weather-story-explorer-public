@@ -569,13 +569,14 @@ export function stripSVG(days, series = days?.series, opts = {}) {
   // the zone notes ("broad pattern", "pattern only") have a lane of their own between the day labels and the wave, so they
   // never sit on the fill, the hatch or the curve
   const noteH = n > 0 && days.slice(0, mainN).some((c, i) => hasAny(c) && zoneNote(colZone[i])) ? 16 : 0;
-  const labelH = compact ? 0 : 16, waveH = compact ? 40 : 46, rainH = rainRow ? 26 : 0;
+  const labelH = compact ? 0 : 16, waveH = compact ? (noteH ? 32 : 40) : 46, // on the Briefing's card a zone's words take part of their lane from the wave
+     rainH = rainRow ? 26 : 0;
   const showKey = !compact && opts.key !== false && n > 0;
   const hatchDrawn = n > 0 && days.some((c, i) => texture(i) === 'hatch' || !hasAny(c));
   const keyRows = showKey ? keyLines({ rain: rainRow, hatch: hatchDrawn }) : [];
   const keyH = keyRows.length * 14 + (keyRows.length ? 2 : 0);
   const H = labelH + noteH + waveH + rainH + keyH;
-  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, width, height: H, class: 'strip', role: 'group', 'aria-label': 'Forecast strip for the coming days' });
+  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, width, height: H, class: noteH ? 'strip strip-noted' : 'strip', role: 'group', 'aria-label': 'Forecast strip for the coming days' });
   if (!n || !wins.length) return svg;
 
   const defs = el('defs', {}, svg);

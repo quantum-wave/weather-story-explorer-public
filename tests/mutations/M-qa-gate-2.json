@@ -1,0 +1,11 @@
+{
+ "id": "qa-gate-2",
+ "file": "tests/mutations/lib/rules.mjs",
+ "find": "if (m.expect !== 'killed') problems.push",
+ "replace": "if (false) problems.push",
+ "checks": [
+  "unit:tests/mutations/lib/rules.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W5-03 mutation gate: a recorded known-survivor no longer fails the gate. Killed by the rules' own known-positive."
+}

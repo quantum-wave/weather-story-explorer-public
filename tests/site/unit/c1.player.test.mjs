@@ -92,7 +92,8 @@ test('render/index.js: one new public method beside getTransform, setTransform(x
   const api = src.slice(src.indexOf('const api = {'));
   const methods = [...api.matchAll(/^ {4}(?:async )?([a-zA-Z]+)(?:\(|:|,)/gm)].map((m) => m[1]);
   if (/^ {4}draw: drawNow, resize,/m.test(api)) methods.push('resize');
-  assert.deepEqual([...methods].sort(), [...RENDERER_API].sort(), 'the renderer API is the documented list plus setTransform and nothing else');
+  // the last three are the frame-budget gate's probes (tests/perf/measure.mjs); no site module calls them
+  assert.deepEqual([...methods].sort(), [...RENDERER_API, 'currentView', 'frameLog', 'setFrameProbe'].sort(), 'the renderer API is the documented list, setTransform, the probes and nothing else');
 });
 
 test('rate: divides every beat ms; progress is 0..1 within the beat', async () => {
@@ -414,9 +415,9 @@ test('no listener, subscription or raf is left after exit()', async () => {
   assert.equal(w2.subs.size, 0); assert.equal(w2.pending.size, 0);
 });
 
-test('a one-place script (solo) that plays to its end leaves wse.v1.brief untouched', async () => {
+for (const flag of ['solo', 'shared']) test(`a script marked ${flag} (one place, or a friend's link) that plays to its end leaves wse.v1.brief untouched`, async () => {
   const w = world();
-  w.script.solo = true;
+  w.script[flag] = true;
   const before = JSON.stringify({ run: 'old', finishedAt: 'x', plays: 4 });
   w.storage.data[BRIEF_KEY] = before;
   w.player.start(); await w.flush();

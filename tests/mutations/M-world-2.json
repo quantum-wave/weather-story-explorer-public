@@ -1,8 +1,8 @@
 {
   "id": "M-world-2",
   "file": "site/js/render/index.js",
-  "find": "return wl ? clampXf(x, W, H, wl.box, wl.frame) : clampXf(x, W, H, boxFor(viewId));",
-  "replace": "return wl ? clampXf(x, W, H) : clampXf(x, W, H, boxFor(viewId));",
+  "find": "return wl ? clampXf(x, W, H, wl.box, wl.frame) : clampXf(x, W, H);",
+  "replace": "return clampXf(x, W, H);",
   "checks": [
     "S-PROJ"
   ],

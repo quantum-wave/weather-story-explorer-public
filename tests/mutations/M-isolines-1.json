@@ -1,0 +1,11 @@
+{
+ "id": "isolines-1",
+ "file": "site/js/render/isolines.js",
+ "find": "export function smooth(line, iterations = 2) {",
+ "replace": "export function smooth(line, iterations = 0) {",
+ "checks": [
+  "unit:wp9.isolines.test.mjs"
+ ],
+ "expect": "killed",
+ "note": "W2-04 isolines: the default corner-cutting passes drop to none, so contours are the raw marching-squares polylines again (the jagged wire of Josh point 14). Killed by the isolines unit test."
+}

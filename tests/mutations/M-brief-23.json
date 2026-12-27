@@ -1,0 +1,11 @@
+{
+  "id": "brief-23",
+  "file": "site/js/brief/index.js",
+  "find": "const width = s.card.stripWidth();",
+  "replace": "const width = 386;",
+  "checks": [
+    "S-BRIEF-SIZES"
+  ],
+  "expect": "killed",
+  "note": "The strip is drawn wider than it is shown, so its words shrink under 12 px. S-BRIEF-SIZES measures them as shown."
+}

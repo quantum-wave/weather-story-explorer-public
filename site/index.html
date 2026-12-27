@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0E1114">
 <title>Weather Story Explorer</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="app-manifest.json">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/timeline.css">
@@ -62,7 +66,7 @@
   <div id="divider" role="separator" aria-orientation="vertical" hidden></div>
 
   <aside id="home" class="sheet" aria-label="Your plan">
-    <button id="sheet-handle" class="sheet-handle" type="button" aria-label="Resize panel"><span></span></button>
+    <button id="sheet-handle" class="sheet-handle" type="button"><span class="sh-bar"></span><span class="sh-label">Show more</span></button>
     <div id="focus-card" class="focus-card"></div>
     <div id="home-body" class="home-body"></div>
   </aside>

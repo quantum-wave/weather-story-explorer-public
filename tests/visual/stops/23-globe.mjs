@@ -1,29 +1,28 @@
 // Tour stop 23: the globe, chosen with the view switch and rotated by a real drag that starts on a visible part of the globe
 // (not on the always-on legend or another control). Fails if the drag leaves the globe where it was. Owner W3-03.
-import { mustBeVisible } from '../lib/steps.mjs';
+import { mustBeVisible, ALLOW } from '../lib/steps.mjs';
 
 // Reading the renderer to pick a start point is fine (14.1 rule 3); the rotation itself is made by real input.
 const FIND_START = `(() => {
   const map = document.querySelector('#map'), r = map.getBoundingClientRect(), R = window.__wse.renderer;
-  let best = null;
+  const free = []; // the free points on the globe; the drag starts nearest their middle, well inside the rim (the canvas runs on under the phone's sheet, so its own middle is no guide)
   for (let y = r.top + 24; y < r.bottom - 24; y += 12) for (let x = r.left + 24; x < r.right - 24; x += 12) {
     if (document.elementFromPoint(x, y) !== map) continue;
     const ll = R.invert([x - r.left, y - r.top]);
     if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) continue;
-    const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-    if (!best || d < best.d) best = { x, y, d };
+    free.push({ x, y });
   }
-  return best;
+  if (!free.length) return null;
+  const mean = (k) => free.reduce((a, p) => a + p[k], 0) / free.length, cx = mean('x'), cy = mean('y'), d = (p) => Math.hypot(p.x - cx, p.y - cy);
+  return free.reduce((a, p) => (d(p) < d(a) ? p : a));
 })()`;
 
 export default {
   id: '23-globe',
   owner: 'W3-03',
-  gate: false,
-  mvpFails: [1, 5],
-  mvpReason: "other packages' boxes, the same ones 01-views reports on pure t/redesign: the strip's day cells overlap their initials (desktop); the view-switch buttons are 40 px tall (phone)",
-  allowOverlap: [['#map', '*']], // the full-bleed focusable map canvas lies under every map control by design
+  gate: true,
   viewports: ['phone', 'desktop'],
+  allowOverlap: [...ALLOW.mapUnderControls],
   data: 'synthetic',
   async run(page, inp) {
     await inp.activate('#view-switch [data-view="gl"]');
