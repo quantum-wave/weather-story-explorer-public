@@ -172,6 +172,9 @@ export function makeScene() {
   const views = new Map(); // mv.key -> MapView (LRU)
   const layers = new Map(); // key -> {fills, lines, w, h} offscreen canvases (LRU, 2)
   const rasters = new Map(); // `${slot}|${rw}x${rh}` -> {canvas, ctx, img, u32, key}
+  // The one canvas a small raster is smoothed up to CSS px on (drawFill), whatever the raster's size: `key` is the raster it holds. A canvas of its own
+  // for each raster size cost a cancelling compose its allocation (5 MB at 1440 x 900) in script, since the smoothing runs as soon as it is drawn from.
+  const mid = { canvas: null, key: null };
   const cState = { key: '', at: 0, iso: null, labels: null, refined: null, paths: null };
   let pending = null; // {job, R, key, mv}
   // measured raster cost (ms per raster pixel, bilinear), moving averages over the rasters this scene has painted: `msPerPx`
@@ -316,22 +319,22 @@ export function makeScene() {
     if (opts.readyOnly) return { drew: false, pending: false, partial: false, ready: R.key === key };
     stats.rasterPx = rw * rh; stats.rasterQuality = quality; if (quality === 'rest') stats.restRasterPx = rw * rh;
     const spec = () => ({ mv, W: mv.W, H: mv.H, rw, rh, u32: R.u32, pool: quality === 'rotate', layers: grids, factor: pal.factor, palette: pal.palette, ground, colors, bicubic, hairlines, doubt, plan: planIt });
-    // R.canvas holds the raster; for a non-rest raster on a 2x screen R.mid holds it smoothed up to CSS px. Each is done once per raster (`prepared`,
-    // `midKey`): the same raster may be drawn at 1x (a turn on a reduced canvas) before it is drawn at 2x.
+    // R.canvas holds the raster; for a non-rest raster on a 2x screen `mid` holds it smoothed up to CSS px. Each is done once per raster (`prepared`,
+    // `mid.key`): the same raster may be drawn at 1x (a turn on a reduced canvas) before it is drawn at 2x.
     const twoStage = quality !== 'rest' && dpr >= 1.5;
     const prepare = () => {
-      if (R.prepared !== key) { R.ctx.putImageData(R.img, 0, 0); R.prepared = key; R.midKey = null; }
-      if (twoStage && R.midKey !== key) {
+      if (R.prepared !== key) { R.ctx.putImageData(R.img, 0, 0); R.prepared = key; if (mid.key === key) mid.key = null; }
+      if (twoStage && mid.key !== key) {
         // A smoothed upscale costs by destination pixel (about 4.5 times a plain copy), and a motion raster is several times smaller than the
         // device canvas. So it is smoothed up to CSS px (a quarter of the device pixels at 2x) and that is doubled to device pixels by a copy:
         // the same smooth field for about half the cost.
         const mw = Math.max(1, Math.round(mv.W)), mh = Math.max(1, Math.round(mv.H));
-        const mid = R.mid || (R.mid = makeCanvas(mw, mh));
-        if (mid.width !== mw || mid.height !== mh) { mid.width = mw; mid.height = mh; }
-        const mc = mid.getContext('2d');
+        if (!mid.canvas) mid.canvas = makeCanvas(mw, mh);
+        else if (mid.canvas.width !== mw || mid.canvas.height !== mh) { mid.canvas.width = mw; mid.canvas.height = mh; }
+        const mc = mid.canvas.getContext('2d');
         mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'low';
         mc.clearRect(0, 0, mw, mh); mc.drawImage(R.canvas, 0, 0, mw, mh);
-        R.midKey = key;
+        mid.key = key;
       }
     };
     const paint = () => {
@@ -340,7 +343,7 @@ export function makeScene() {
       if (opts.prepareOnly) { stats.rasterPaintMs = nowMs() - t2; return; }
       ctx.save();
       ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = !twoStage; ctx.imageSmoothingQuality = 'low';
-      ctx.drawImage(twoStage ? R.mid : R.canvas, 0, 0, mv.W, mv.H);
+      ctx.drawImage(twoStage ? mid.canvas : R.canvas, 0, 0, mv.W, mv.H);
       ctx.restore();
       stats.rasterPaintMs = nowMs() - t2;
     };
@@ -585,7 +588,8 @@ export function makeScene() {
   /** Summed byteLength of every cached typed array, ImageData and offscreen canvas (4 bytes a pixel) this scene holds. */
   function bytes() {
     let n = 0;
-    for (const r of rasters.values()) n += r.img.data.byteLength + r.rw * r.rh * 4 + (r.mid ? r.mid.width * r.mid.height * 4 : 0);
+    for (const r of rasters.values()) n += r.img.data.byteLength + r.rw * r.rh * 4;
+    if (mid.canvas) n += mid.canvas.width * mid.canvas.height * 4;
     for (const l of layers.values()) n += 2 * l.w * l.h * 4;
     for (const j of layerJobs.values()) n += 2 * j.L.w * j.L.h * 4;
     if (pending) n += pending.job.ownBytes || 0;
@@ -599,7 +603,7 @@ export function makeScene() {
     return n;
   }
 
-  function clear() { cancelPending(); bases.clear(); views.clear(); layers.clear(); layerJobs.clear(); rasters.clear(); cState.key = ''; cState.iso = null; cState.labels = null; cState.refined = null; cState.paths = null; stats.bytes = 0; }
+  function clear() { cancelPending(); bases.clear(); views.clear(); layers.clear(); layerJobs.clear(); rasters.clear(); mid.canvas = null; mid.key = null; cState.key = ''; cState.iso = null; cState.labels = null; cState.refined = null; cState.paths = null; stats.bytes = 0; }
   function clearLayers() { layers.clear(); layerJobs.clear(); }
   return { viewFor, compose, layersReady, motionReady, prepareMotion, stats, clear, clearLayers, clampXf, stepPending, cancelPending, hasPending, bytes };
 }

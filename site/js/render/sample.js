@@ -204,7 +204,7 @@ const POOL = new Map();
 const pooled = (name, Type, n) => { const k = `${name}|${n}`; let a = POOL.get(k); if (!a) { a = new Type(n); POOL.set(k, a); } return a; };
 
 const kindsOf = (M, pool, slot) => {
-  if (M.kinds && !pool) return M.kinds;
+  if (M.kinds) return M.kinds; // a pooled raster (the stand-in of a rest job) of a view a rest or motion raster has classified already: the same mesh, the same kinds
   const { mgi, mgj, mok, mw, mh } = M, kinds = pool ? pooled(`kinds${slot}`, Uint8Array, mw * mh).fill(0) : new Uint8Array(mw * mh);
   for (let n = 0; n < mh; n++) {
     for (let m = 0; m < mw; m++) {
@@ -269,6 +269,34 @@ export function fastValue(LS, x, cubic) {
 }
 
 /**
+ * RasterJob._value (bilinear) at screen point (x, y) in the primary layer's feather over an underlay, where both layers' mesh cells are smooth:
+ * _coords, bilinearAt and edgeWeight written out in one function, the same steps and arithmetic, so the same number (the unit test holds it to
+ * _value bit for bit). SLOW when _value must decide. Most pixels the row sampler does not answer are these.
+ */
+function featherValue(L0, L1, x, y) {
+  let gi0 = 0, gj0 = 0, v0 = 0;
+  for (let li = 0; li < 2; li++) {
+    const L = li === 0 ? L0 : L1, mw = L.mw, fx = x / L.step, fy = y / L.step;
+    let m = fx | 0, n = fy | 0;
+    if (m > mw - 1) m = mw - 1; if (n > L.mh - 1) n = L.mh - 1;
+    if (L.kinds[n * mw + m] !== 1) return SLOW;
+    const u = fx - m, v = fy - n, a = n * (mw + 1) + m, c = a + mw + 1, mgi = L.mgi, mgj = L.mgj, iu = 1 - u, iv = 1 - v;
+    const gi = (mgi[a] * iu + mgi[a + 1] * u) * iv + (mgi[c] * iu + mgi[c + 1] * u) * v, gj = (mgj[a] * iu + mgj[a + 1] * u) * iv + (mgj[c] * iu + mgj[c + 1] * u) * v;
+    const nx = L.nx, ny = L.ny, vals = L.vals;
+    let i0 = gi | 0, j0 = gj | 0;
+    if (i0 > nx - 2) i0 = nx - 2; if (j0 > ny - 2) j0 = ny - 2; if (i0 < 0) i0 = 0; if (j0 < 0) j0 = 0;
+    const tx = gi - i0, ty = gj - j0, k = j0 * nx + i0;
+    const s = (vals[k] * (1 - tx) + vals[k + 1] * tx) * (1 - ty) + (vals[k + nx] * (1 - tx) + vals[k + nx + 1] * tx) * ty;
+    if (s !== s) return SLOW;
+    if (li === 0) { v0 = s; gi0 = gi; gj0 = gj; continue; }
+    if (gi0 >= L0.fx && gi0 <= L0.nx - 1 - L0.fx && gj0 >= L0.fy && gj0 <= L0.ny - 1 - L0.fy) return v0;
+    const w = edgeWeight(L0.dom, gi0, gj0);
+    return w >= 1 ? v0 : s + (v0 - s) * w;
+  }
+  return SLOW;
+}
+
+/**
  * A layer set's value at every raster px of the prepared row (screen x = (px + 0.5) * sx) into `out` (NaN where no layer has
  * data), and its alpha into `outA` (1 but where the primary layer fades to the ground): fastValue for each pixel, else
  * job._value, with fastValue and rowSample written out inline (a call that returns a fraction boxes it on the heap). With `sel`,
@@ -316,6 +344,7 @@ function rowValues(job, LS, rw, sx, y, cubic, out, outA, sel, P, py, only) {
         if (s === s) v = s;
       }
     }
+    if (v === SLOW && kind0 === 1 && has1 && !cubic) v = featherValue(L0, L1, x, y);
     if (v === SLOW) { out[px] = job._value(LS, x, y, cubic); outA[px] = job.fa; } else { out[px] = v; outA[px] = 1; }
   }
 }

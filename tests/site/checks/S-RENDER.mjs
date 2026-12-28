@@ -324,9 +324,12 @@ async function run15d({ page, baseUrl, assert }) {
       const sc3 = makeScene(), mv3 = sc3.viewFor('np', W, H), cv3 = document.createElement('canvas'); cv3.width = W * dpr; cv3.height = H * dpr; const c3 = cv3.getContext('2d'); c3.scale(dpr, dpr); // a canvas like the renderer's (not willReadFrequently)
       sc3.compose(c3, mv3, { s: S(24 + 6 * i), dpr, quality: 'rest', alpha: 1, sliceMs: 12 }); sc3.stepPending(12);
       c3.getImageData(0, 0, 1, 1); // canvas work is deferred: flush the frame before so its cost is not counted here
-      const b = performance.now(); sc3.compose(c3, mv3, { s: S(27 + 6 * i), dpr, quality: 'rest', alpha: 1, sliceMs: 12 }); const ms = performance.now() - b;
+      const Off = window.OffscreenCanvas, made = []; // the canvases this compose creates: allocating and clearing one of the map's size is script time
+      window.OffscreenCanvas = class extends Off { constructor(w, h) { super(w, h); made.push(w * h); } };
+      let ms; try { const b = performance.now(); sc3.compose(c3, mv3, { s: S(27 + 6 * i), dpr, quality: 'rest', alpha: 1, sliceMs: 12 }); ms = performance.now() - b; } finally { window.OffscreenCanvas = Off; }
+      const b = performance.now() - ms;
       c3.getImageData(0, 0, 1, 1); // the compositing the frame then costs (the same for every frame, abandoned job or not): reported, not bounded here
-      cancelRuns.push({ ms, flush: performance.now() - b - ms, raster: sc3.stats.rasterMs, left: sc3.hasPending() && sc3.stats.restRasterPx });
+      cancelRuns.push({ ms, made, flush: performance.now() - b - ms, raster: sc3.stats.rasterMs, left: sc3.hasPending() && sc3.stats.restRasterPx });
       sc3.cancelPending();
     }
     let g2 = 0; while (sc2.hasPending() && g2++ < 400) sc2.stepPending(12);
@@ -350,6 +353,8 @@ async function run15d({ page, baseUrl, assert }) {
   console.log(`  cancelling compose (script): ${sl.cancelRuns.map((r) => `${r.ms.toFixed(1)} ms (raster ${r.raster.toFixed(1)}, then ${r.flush.toFixed(1)} ms compositing)`).join(', ')}`);
   assert.ok(sl.wasPending, 'a rest job was running when the new input arrived');
   assert.ok(worstCancel <= 16.7, `new input cancels a running job within one frame: the cancelling compose took at most ${worstCancel.toFixed(1)} ms of script (limit 16.7 ms) over ${sl.cancelRuns.length} runs`);
+  const big = sl.cancelRuns.flatMap((r) => r.made).filter((px) => px >= 1440 * 900);
+  assert.equal(big.length, 0, `the cancelling compose reuses the canvas its stand-in raster is smoothed on: it created ${big.length} of the map's size over ${sl.cancelRuns.length} runs`);
   assert.equal(sl.cancelled, sl.ref2, 'after a cancel the frame is the new one: no rows of the abandoned job');
   assert.equal(sl.stillPending, false, 'cancelPending leaves no job'); assert.deepEqual(sl.stepAfter, { pending: false, done: false });
   const mem = await page.eval(`(async () => {

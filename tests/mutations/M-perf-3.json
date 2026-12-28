@@ -1,0 +1,11 @@
+{
+  "id": "perf-3",
+  "file": "site/js/render/compose.js",
+  "find": "if (!mid.canvas) mid.canvas = makeCanvas(mw, mh);",
+  "replace": "if (mid.key !== key) mid.canvas = makeCanvas(mw, mh);",
+  "checks": [
+    "S-RENDER"
+  ],
+  "expect": "killed",
+  "note": "Every small raster is smoothed on a canvas of its own again: a cancelling compose allocates 5 MB in script. Killed by S-RENDER's count of the canvases that compose creates."
+}

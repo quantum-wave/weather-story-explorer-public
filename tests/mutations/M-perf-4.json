@@ -1,0 +1,11 @@
+{
+  "id": "perf-4",
+  "file": "site/js/render/compose.js",
+  "find": "if (pending && pending.baseKey !== baseKey && !opts.internal) { pending.job.cancel(); pending = null; }",
+  "replace": "if (pending && pending.baseKey !== baseKey && !opts.internal) { pending.job.cancel(); pending = null; const w = performance.now() + 14; while (performance.now() < w); }",
+  "checks": [
+    "S-RENDER"
+  ],
+  "expect": "killed",
+  "note": "Abandoning a running rest job takes 14 ms of script, so the cancelling compose runs past one 16.7 ms frame. Killed by S-RENDER's limit on that compose."
+}

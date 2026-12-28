@@ -1,0 +1,11 @@
+{
+  "id": "perf-5",
+  "file": "site/js/render/sample.js",
+  "find": "return w >= 1 ? v0 : s + (v0 - s) * w;",
+  "replace": "return w >= 1 ? v0 : v0 + (s - v0) * (1 - w);",
+  "checks": [
+    "unit:tests/site/unit/render.rasterplan.test.mjs"
+  ],
+  "expect": "killed",
+  "note": "The feather's blend in another order of arithmetic: the last bits of the value differ from _value and the playback plan. Killed by the bit-for-bit unit tests."
+}
